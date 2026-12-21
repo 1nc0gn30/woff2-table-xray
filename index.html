@@ -1,0 +1,3896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SFNT Font Table X-Ray — Binary .ttf/.otf Dissector &amp; Byte Offset Inspector</title>
+  <meta name="description" content="Drop any .ttf or .otf font file to dissect OS/2, cmap, glyf, GSUB, GPOS, and kern tables with exact byte offsets using client-side binary DataView parsing. Instantly spot bloated glyph subsets, missing tabular figures, and unused OpenType features.">
+  <meta name="keywords" content="SFNT parser, TTF inspector, OTF table viewer, WOFF2, OpenType GSUB, cmap format 4, glyf contour viewer, tabular figures tnum, font byte offset, DataView">
+  <meta name="author" content="Neal Frazier Tech (@1nc0gn30)">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://sfnt-xray.pages.dev/">
+
+  <!-- OpenGraph -->
+  <meta property="og:title" content="SFNT Font Table X-Ray — Binary .ttf/.otf Dissector">
+  <meta property="og:description" content="Client-side binary DataView dissector for OS/2, cmap, glyf, GSUB, GPOS, and kern tables. Spot bloated subsets, missing tabular figures, and unused OpenType features.">
+  <meta property="og:url" content="https://sfnt-xray.pages.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://sfnt-xray.pages.dev/og-preview.png">
+  <meta property="og:site_name" content="SFNT Font Table X-Ray">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@1nc0gn30">
+  <meta name="twitter:creator" content="@1nc0gn30">
+  <meta name="twitter:title" content="SFNT Font Table X-Ray — Binary .ttf/.otf Dissector">
+  <meta name="twitter:description" content="Drop any .ttf/.otf file to dissect OS/2, cmap, glyf, GSUB, and kern tables with exact byte offsets.">
+  <meta name="twitter:image" content="https://sfnt-xray.pages.dev/og-preview.png">
+
+  <!-- Google Fonts: Syne, Space Grotesk, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+
+  <!-- Schema.org JSON-LD @graph -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "SFNT Font Table X-Ray",
+        "url": "https://sfnt-xray.pages.dev/",
+        "description": "Client-side binary DataView dissector for TrueType (.ttf) and OpenType (.otf) SFNT font files. Inspect OS/2, cmap, glyf, GSUB, GPOS, and kern tables with exact byte offsets, glyph wireframes, tabular figure checks, and hex dumps.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any (Web Browser)",
+        "browserRequirements": "Requires JavaScript and HTML5 Canvas / DataView",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "creator": {
+          "@type": "Person",
+          "name": "Neal Frazier",
+          "alternateName": "Neal Frazier Tech (@1nc0gn30)",
+          "url": "https://www.nealfrazier.tech/autopilot-100"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does SFNT Font Table X-Ray upload my font files to a server?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Every byte is parsed locally in your browser using the native JavaScript ArrayBuffer and DataView APIs. No font binary ever leaves your device."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does the tool detect missing tabular figures and bloated glyph subsets?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "It maps ASCII digits 0–9 through the binary cmap table to their glyph IDs, compares their exact horizontal advance widths in the hmtx table, and inspects GSUB for the tnum feature tag. Subset bloat is measured by decoding cmap Unicode blocks alongside per-glyph glyf byte sizes."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is SFNT Font Table X-Ray free to use?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. All table dissectors, wireframe rendering, hex dumps, and JSON/Markdown report exports are 100% free and unlocked with zero paywalls. Optional support is available via Buy Us a Coffee."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg-0: #090b0f;
+      --bg-1: #0f1219;
+      --bg-2: #151923;
+      --bg-3: #1c2230;
+      --line: #232a3a;
+      --line-strong: #323c52;
+      --ink: #eef1f7;
+      --ink-dim: #9aa4ba;
+      --ink-mute: #6b7489;
+      --amber: #f5a623;
+      --amber-soft: rgba(245, 166, 35, 0.14);
+      --cyan: #38bdf8;
+      --cyan-soft: rgba(56, 189, 248, 0.13);
+      --emerald: #34d399;
+      --emerald-soft: rgba(52, 211, 153, 0.13);
+      --rose: #fb7185;
+      --rose-soft: rgba(251, 113, 133, 0.14);
+      --violet: #a78bfa;
+      --violet-soft: rgba(167, 139, 250, 0.14);
+      --font-display: 'Syne', sans-serif;
+      --font-ui: 'Space Grotesk', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --radius-sm: 6px;
+      --radius: 10px;
+      --radius-lg: 14px;
+      --max-w: 1360px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg-0);
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      background-color: var(--bg-0);
+      background-image:
+        radial-gradient(circle at 12% 0%, rgba(245, 166, 35, 0.08), transparent 36%),
+        radial-gradient(circle at 88% 4%, rgba(56, 189, 248, 0.07), transparent 34%),
+        linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+      background-attachment: fixed;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    /* Sticky Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(9, 11, 15, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 20px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #1b2231 0%, #0f1219 100%);
+      border: 1px solid rgba(245, 166, 35, 0.45);
+      display: grid;
+      place-items: center;
+    }
+
+    .brand-text {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-name {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand-badge {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--amber);
+      background: var(--amber-soft);
+      border: 1px solid rgba(245, 166, 35, 0.35);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line-strong);
+      background: var(--bg-2);
+      color: var(--ink);
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      border-color: var(--amber);
+      background: var(--bg-3);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-amber {
+      background: var(--amber);
+      color: #090b0f;
+      border-color: var(--amber);
+      font-weight: 600;
+    }
+
+    .btn-amber:hover {
+      background: #ffb73d;
+      border-color: #ffb73d;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border-color: var(--line);
+    }
+
+    .btn-sm {
+      min-height: 44px;
+      padding: 0 12px;
+      font-size: 0.8rem;
+      font-family: var(--font-mono);
+    }
+
+    /* Main Layout */
+    .shell {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 24px 20px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Hero + Dropzone Strip */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .hero-card {
+      background: var(--bg-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--amber), var(--cyan), transparent);
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 0 3px var(--emerald-soft);
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: clamp(1.7rem, 3.1vw, 2.55rem);
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      margin: 0;
+    }
+
+    .hero-pitch {
+      margin: 0;
+      color: var(--ink-dim);
+      font-size: 0.96rem;
+      line-height: 1.5;
+      max-width: 56ch;
+    }
+
+    .hero-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 4px;
+    }
+
+    .pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--ink-dim);
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pill strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    /* Dropzone */
+    .dropzone {
+      background: var(--bg-1);
+      border: 1.5px dashed var(--line-strong);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      transition: border-color 0.16s ease, background-color 0.16s ease;
+      position: relative;
+    }
+
+    .dropzone.drag-over {
+      border-color: var(--amber);
+      background: rgba(245, 166, 35, 0.06);
+    }
+
+    .dropzone-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .drop-icon {
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      border-radius: 10px;
+      background: var(--amber-soft);
+      border: 1px solid rgba(245, 166, 35, 0.35);
+      display: grid;
+      place-items: center;
+      color: var(--amber);
+    }
+
+    .drop-copy h2 {
+      margin: 0 0 4px;
+      font-family: var(--font-ui);
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .drop-copy p {
+      margin: 0;
+      color: var(--ink-dim);
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+
+    .drop-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    #fileInput {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sample-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+      align-items: center;
+    }
+
+    .sample-label {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-mute);
+      margin-right: 4px;
+    }
+
+    /* Notice Banner for WOFF/WOFF2/TTC */
+    .format-banner {
+      display: none;
+      background: var(--amber-soft);
+      border: 1px solid rgba(245, 166, 35, 0.4);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      font-size: 0.86rem;
+      color: #fde68a;
+      line-height: 1.45;
+    }
+
+    .format-banner.show {
+      display: block;
+    }
+
+    /* Active File Telemetry Bar */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .kpi {
+      background: var(--bg-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      min-width: 0;
+    }
+
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-mute);
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-sub {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--ink-dim);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-ok { color: var(--emerald); }
+    .kpi-warn { color: var(--amber); }
+    .kpi-bad { color: var(--rose); }
+    .kpi-cyan { color: var(--cyan); }
+
+    /* Linear Byte-Offset Memory Map */
+    .panel {
+      background: var(--bg-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      min-width: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-family: var(--font-ui);
+      font-size: 0.96rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-title span.tag-chip {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--cyan);
+      background: var(--cyan-soft);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+
+    .panel-meta {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--ink-dim);
+    }
+
+    .mem-bar {
+      display: flex;
+      width: 100%;
+      height: 44px;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-0);
+    }
+
+    .mem-seg {
+      height: 100%;
+      min-width: 6px;
+      border: 0;
+      border-right: 1px solid rgba(9, 11, 15, 0.75);
+      padding: 0;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: #090b0f;
+      overflow: hidden;
+      transition: filter 0.12s ease, transform 0.12s ease;
+    }
+
+    .mem-seg:hover {
+      filter: brightness(1.18);
+    }
+
+    .mem-seg.active {
+      outline: 2px solid #fff;
+      outline-offset: -2px;
+      z-index: 2;
+    }
+
+    .mem-legend {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--ink-dim);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    /* Tabs */
+    .tab-bar {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: 6px;
+      padding: 4px;
+      background: var(--bg-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      scrollbar-width: thin;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .tab-btn {
+      flex: 0 0 auto;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-dim);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--ink);
+      background: var(--bg-2);
+    }
+
+    .tab-btn.active {
+      color: var(--amber);
+      background: var(--amber-soft);
+      border-color: rgba(245, 166, 35, 0.35);
+    }
+
+    .tab-count {
+      font-size: 0.66rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--bg-3);
+      color: var(--ink-dim);
+    }
+
+    .tab-btn.active .tab-count {
+      background: rgba(245, 166, 35, 0.25);
+      color: var(--amber);
+    }
+
+    .tab-panel {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .tab-panel.active {
+      display: flex;
+    }
+
+    /* Grids inside Tabs */
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .asym-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    /* Findings Cards */
+    .findings-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 12px;
+    }
+
+    .finding {
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      border-left-width: 3px;
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .finding.ok { border-left-color: var(--emerald); }
+    .finding.warn { border-left-color: var(--amber); }
+    .finding.bad { border-left-color: var(--rose); }
+    .finding.info { border-left-color: var(--cyan); }
+
+    .finding-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .finding.ok .finding-top { color: var(--emerald); }
+    .finding.warn .finding-top { color: var(--amber); }
+    .finding.bad .finding-top { color: var(--rose); }
+    .finding.info .finding-top { color: var(--cyan); }
+
+    .finding-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .finding-desc {
+      font-size: 0.81rem;
+      color: var(--ink-dim);
+      line-height: 1.45;
+    }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--bg-0);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-align: left;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+
+    th {
+      background: var(--bg-2);
+      color: var(--ink-dim);
+      font-size: 0.69rem;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+    }
+
+    tbody tr:hover {
+      background: rgba(56, 189, 248, 0.06);
+    }
+
+    tbody tr.clickable {
+      cursor: pointer;
+    }
+
+    tbody tr.selected {
+      background: var(--amber-soft);
+    }
+
+    .mono-dim { color: var(--ink-mute); }
+    .mono-cyan { color: var(--cyan); }
+    .mono-amber { color: var(--amber); }
+    .mono-ok { color: var(--emerald); }
+    .mono-bad { color: var(--rose); }
+    .mono-violet { color: var(--violet); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .badge-ok { color: var(--emerald); background: var(--emerald-soft); border-color: rgba(52, 211, 153, 0.3); }
+    .badge-warn { color: var(--amber); background: var(--amber-soft); border-color: rgba(245, 166, 35, 0.32); }
+    .badge-bad { color: var(--rose); background: var(--rose-soft); border-color: rgba(251, 113, 133, 0.32); }
+    .badge-cyan { color: var(--cyan); background: var(--cyan-soft); border-color: rgba(56, 189, 248, 0.3); }
+    .badge-violet { color: var(--violet); background: var(--violet-soft); border-color: rgba(167, 139, 250, 0.3); }
+
+    /* Controls / Inputs */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .input, .select {
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line-strong);
+      background: var(--bg-0);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      outline: none;
+    }
+
+    .input:focus, .select:focus {
+      border-color: var(--amber);
+    }
+
+    /* Key-Value Grid */
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 10px;
+    }
+
+    .kv-item {
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+
+    .kv-k {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      color: var(--ink-mute);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+
+    .kv-v {
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--ink);
+      word-break: break-word;
+    }
+
+    /* Horizontal Distribution Bars */
+    .bar-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: minmax(110px, 165px) minmax(0, 1fr) 74px;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+    }
+
+    .bar-label {
+      color: var(--ink-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bar-track {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--bg-0);
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--amber));
+    }
+
+    .bar-val {
+      text-align: right;
+      color: var(--ink);
+    }
+
+    /* Tabular Digits Matrix */
+    .digit-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .digit-cell {
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 10px 8px;
+      text-align: center;
+      cursor: pointer;
+      min-height: 76px;
+      transition: border-color 0.14s ease, background-color 0.14s ease;
+    }
+
+    .digit-cell:hover {
+      border-color: var(--amber);
+    }
+
+    .digit-cell.mismatch {
+      border-color: rgba(251, 113, 133, 0.55);
+      background: var(--rose-soft);
+    }
+
+    .digit-cell.match {
+      border-color: rgba(52, 211, 153, 0.4);
+    }
+
+    .digit-char {
+      font-family: var(--font-display);
+      font-size: 1.5rem;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .digit-meta {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--ink-dim);
+      margin-top: 4px;
+    }
+
+    /* Glyph Wireframe Canvas */
+    .canvas-stage {
+      background:
+        linear-gradient(to right, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+        var(--bg-0);
+      background-size: 24px 24px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #glyphCanvas {
+      width: 100%;
+      max-width: 360px;
+      height: 290px;
+      display: block;
+    }
+
+    /* Unicode Range Chips */
+    .chip-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chip {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      color: var(--ink-dim);
+    }
+
+    .chip.on {
+      background: var(--cyan-soft);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: var(--cyan);
+    }
+
+    .chip.feat-on {
+      background: var(--violet-soft);
+      border-color: rgba(167, 139, 250, 0.4);
+      color: var(--violet);
+    }
+
+    .chip.feat-miss {
+      background: var(--rose-soft);
+      border-color: rgba(251, 113, 133, 0.35);
+      color: var(--rose);
+    }
+
+    /* Hex Dump */
+    .hex-grid {
+      background: var(--bg-0);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      line-height: 1.65;
+      max-height: 440px;
+      overflow-y: auto;
+    }
+
+    .hex-row {
+      display: flex;
+      gap: 14px;
+      white-space: nowrap;
+      align-items: center;
+    }
+
+    .hex-off {
+      color: var(--cyan);
+      min-width: 74px;
+      user-select: none;
+    }
+
+    .hex-bytes {
+      display: flex;
+      gap: 5px;
+      min-width: 356px;
+    }
+
+    .hb {
+      padding: 0 2px;
+      border-radius: 2px;
+      cursor: pointer;
+      color: var(--ink);
+    }
+
+    .hb.zero { color: #475066; }
+    .hb:hover { background: var(--bg-3); color: var(--amber); }
+    .hb.selected { background: var(--amber); color: #090b0f; font-weight: 600; }
+
+    .hex-ascii {
+      color: var(--ink-dim);
+      letter-spacing: 0.04em;
+      padding-left: 10px;
+      border-left: 1px solid var(--line);
+    }
+
+    .byte-inspector {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    /* Feature Codepoints Grid */
+    .cmap-sample-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+      gap: 6px;
+    }
+
+    .cmap-cell {
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 6px 4px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.12s ease;
+    }
+
+    .cmap-cell:hover {
+      border-color: var(--cyan);
+    }
+
+    .cmap-char {
+      font-size: 1.05rem;
+      line-height: 1.25;
+      color: var(--ink);
+    }
+
+    .cmap-cp {
+      font-family: var(--font-mono);
+      font-size: 0.61rem;
+      color: var(--ink-mute);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 60;
+      background: var(--bg-3);
+      border: 1px solid var(--amber);
+      color: var(--ink);
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Support Strip & Footer */
+    .footer {
+      border-top: 1px solid var(--line);
+      background: var(--bg-1);
+      margin-top: 24px;
+    }
+
+    .footer-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 26px 20px 34px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .footer-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .footer-credit {
+      font-size: 0.88rem;
+      color: var(--ink-dim);
+    }
+
+    .footer-credit strong {
+      color: var(--ink);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .footer-link {
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: var(--bg-2);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .footer-link:hover {
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+
+    .footer-link.coffee {
+      background: var(--amber-soft);
+      border-color: rgba(245, 166, 35, 0.45);
+      color: var(--amber);
+    }
+
+    .footer-sub {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--ink-mute);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      align-items: center;
+    }
+
+    .copy-sol {
+      background: transparent;
+      border: 1px dashed var(--line-strong);
+      border-radius: 4px;
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 4px 8px;
+      min-height: 36px;
+      cursor: pointer;
+    }
+
+    .copy-sol:hover {
+      border-color: var(--cyan);
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1080px) {
+      .kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .hero-grid,
+      .asym-col {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    @media (max-width: 780px) {
+      .two-col {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .digit-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+      .brand-badge {
+        display: none;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .topbar-inner {
+        padding: 0 12px;
+      }
+      .shell {
+        padding: 14px 12px 48px;
+        gap: 14px;
+      }
+      .hero-card,
+      .dropzone,
+      .panel {
+        padding: 16px 14px;
+      }
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .bar-row {
+        grid-template-columns: minmax(86px, 118px) minmax(0, 1fr) 58px;
+        gap: 6px;
+      }
+      .digit-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .btn-hide-mobile {
+        display: none;
+      }
+      .hex-off {
+        min-width: 62px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand" aria-label="SFNT Font Table X-Ray home">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" role="img" aria-label="SFNT byte table icon">
+            <title>SFNT Font Table X-Ray Logo</title>
+            <rect x="3" y="3" width="18" height="18" rx="2.5" stroke="#f5a623" stroke-width="1.8"/>
+            <line x1="3" y1="9" x2="21" y2="9" stroke="#f5a623" stroke-width="1.4"/>
+            <line x1="9" y1="9" x2="9" y2="21" stroke="#38bdf8" stroke-width="1.4"/>
+            <rect x="11.5" y="12" width="6.5" height="2.2" fill="#38bdf8"/>
+            <rect x="11.5" y="16" width="4.5" height="2.2" fill="#f5a623"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">SFNT X-Ray</span>
+          <span class="brand-badge">Day 04 · #012</span>
+        </div>
+      </a>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost btn-hide-mobile" id="copyMdBtn" title="Copy Markdown audit report">Copy Audit</button>
+        <button type="button" class="btn" id="exportJsonBtn" title="Download full JSON table report">Export JSON</button>
+        <a href="https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X" target="_blank" rel="noopener noreferrer" class="btn btn-amber" aria-label="Buy Us a Coffee on Stripe">☕ Support</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="shell">
+    <!-- Hero + Dropzone -->
+    <section class="hero-grid" aria-label="Font file uploader and overview">
+      <div class="hero-card">
+        <div class="eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span>100% Client-Side Binary DataView · Zero Uploads</span>
+        </div>
+        <h1>SFNT Font Table X-Ray</h1>
+        <p class="hero-pitch">
+          Drop any <code>.ttf</code> or <code>.otf</code> file to dissect <strong>OS/2</strong>, <strong>cmap</strong>, <strong>glyf</strong>, <strong>GSUB</strong>, <strong>GPOS</strong>, and <strong>kern</strong> tables with exact byte offsets. Instantly spot bloated glyph subsets, missing tabular figures, and unused OpenType features.
+        </p>
+        <div class="hero-meta-row">
+          <span class="pill">Stack <strong>TypeScript · DataView</strong></span>
+          <span class="pill">Host <strong>sfnt-xray.pages.dev</strong></span>
+          <span class="pill">Privacy <strong>Local RAM only</strong></span>
+        </div>
+      </div>
+
+      <div class="dropzone" id="dropzone" aria-label="Font drop zone">
+        <input type="file" id="fileInput" accept=".ttf,.otf,.ttc,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2">
+        <div class="dropzone-top">
+          <div class="drop-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Upload font file icon">
+              <title>Upload Font Binary</title>
+              <path d="M12 16V4"/>
+              <path d="m7 9 5-5 5 5"/>
+              <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+            </svg>
+          </div>
+          <div class="drop-copy">
+            <h2>Drop a binary font file (.ttf / .otf)</h2>
+            <p>Reads table directory, validates SFNT checksums, maps cmap codepoints, checks <code>0–9</code> tabular widths, and renders live <code>glyf</code> wireframes.</p>
+          </div>
+        </div>
+
+        <div class="drop-controls">
+          <button type="button" class="btn btn-amber" id="chooseFileBtn">Choose .ttf / .otf File</button>
+          <span id="activeFileBadge" class="pill" aria-live="polite">Active: <strong>loading…</strong></span>
+        </div>
+
+        <div class="sample-row">
+          <span class="sample-label">Real Binary Samples:</span>
+          <button type="button" class="btn btn-sm" id="loadCleanBtn">FoundryPro-Tabular.ttf</button>
+          <button type="button" class="btn btn-sm" id="loadBloatBtn">BloatSans-Legacy.ttf</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="formatBanner" class="format-banner" role="alert"></div>
+
+    <!-- KPI Telemetry Strip -->
+    <section class="kpi-grid" aria-label="Parsed font telemetry">
+      <div class="kpi">
+        <div class="kpi-label">Container / Size</div>
+        <div class="kpi-val" id="kpiSize">—</div>
+        <div class="kpi-sub" id="kpiFormat">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Tables / Checksums</div>
+        <div class="kpi-val" id="kpiTables">—</div>
+        <div class="kpi-sub" id="kpiChecksums">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Glyphs / Mapped</div>
+        <div class="kpi-val" id="kpiGlyphs">—</div>
+        <div class="kpi-sub" id="kpiBlocks">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Tabular Figures</div>
+        <div class="kpi-val" id="kpiTnum">—</div>
+        <div class="kpi-sub" id="kpiTnumSub">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">GSUB / GPOS Feats</div>
+        <div class="kpi-val" id="kpiFeats">—</div>
+        <div class="kpi-sub" id="kpiKernCount">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Units / EM</div>
+        <div class="kpi-val" id="kpiUpm">—</div>
+        <div class="kpi-sub" id="kpiFamily">—</div>
+      </div>
+    </section>
+
+    <!-- Linear Binary Byte-Offset Map -->
+    <section class="panel" aria-label="SFNT binary byte-offset memory map">
+      <div class="panel-head">
+        <h2 class="panel-title">Binary Byte-Offset Map <span class="tag-chip" id="memRangeLabel">0x000000 — 0x000000</span></h2>
+        <div class="panel-meta" id="memHint">Click any segment to jump to its exact hex bytes</div>
+      </div>
+      <div class="mem-bar" id="memBar" role="group" aria-label="Interactive table memory layout"></div>
+      <div class="mem-legend">
+        <span class="legend-item"><span class="swatch" style="background:#f5a623"></span>Outlines (glyf / CFF / loca)</span>
+        <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span>Encoding &amp; Metrics (cmap / OS/2 / hmtx / head)</span>
+        <span class="legend-item"><span class="swatch" style="background:#a78bfa"></span>OpenType Layout (GSUB / GPOS / kern)</span>
+        <span class="legend-item"><span class="swatch" style="background:#34d399"></span>Metadata (name / post / fvar)</span>
+        <span class="legend-item"><span class="swatch" style="background:#64748b"></span>Other / Padding</span>
+      </div>
+    </section>
+
+    <!-- Dissector Tabs -->
+    <nav class="tab-bar" role="tablist" aria-label="SFNT table dissectors">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="overview">Audit &amp; Directory <span class="tab-count" id="cntOverview">0</span></button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="os2">OS/2 Metrics</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="cmap">cmap Subsets <span class="tab-count" id="cntCmap">0</span></button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="glyf">glyf &amp; Tabular <span class="tab-count" id="cntGlyf">0</span></button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="gsub">GSUB / GPOS <span class="tab-count" id="cntGsub">0</span></button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="kern">kern Pairs <span class="tab-count" id="cntKern">0</span></button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="hex">Hex Inspector</button>
+    </nav>
+
+    <!-- TAB 1: Overview & Directory -->
+    <section id="tab-overview" class="tab-panel active" role="tabpanel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Diagnostic Findings</h2>
+          <div class="panel-meta" id="auditSummary">Automated binary checks</div>
+        </div>
+        <div class="findings-list" id="findingsList"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">SFNT Table Directory</h2>
+          <div class="toolbar">
+            <input type="text" id="tableSearch" class="input" placeholder="Filter tag (e.g. OS/2, cmap)" aria-label="Filter table directory">
+            <select id="tableSort" class="select" aria-label="Sort table directory">
+              <option value="offset">Sort: Byte Offset</option>
+              <option value="length">Sort: Size (Largest)</option>
+              <option value="tag">Sort: Tag (A–Z)</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tag</th>
+                <th>Category</th>
+                <th>Offset (Hex)</th>
+                <th>Offset (Dec)</th>
+                <th>Length</th>
+                <th>% File</th>
+                <th>Checksum</th>
+                <th>Inspect</th>
+              </tr>
+            </thead>
+            <tbody id="directoryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: OS/2 -->
+    <section id="tab-os2" class="tab-panel" role="tabpanel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">OS/2 Table Metrics <span class="tag-chip" id="os2OffsetChip">not present</span></h2>
+          <div class="panel-meta" id="os2VersionMeta">—</div>
+        </div>
+        <div class="kv-grid" id="os2KvGrid"></div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Embedding &amp; License Flags (<code>fsType</code>)</h2>
+            <div class="panel-meta" id="os2FsHex">0x0000</div>
+          </div>
+          <div id="os2FsDetails"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Declared Unicode Ranges (<code>ulUnicodeRange1–4</code>)</h2>
+            <div class="panel-meta" id="os2RangeCount">0 bits set</div>
+          </div>
+          <div class="chip-grid" id="os2UnicodeChips"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: cmap -->
+    <section id="tab-cmap" class="tab-panel" role="tabpanel">
+      <div class="asym-col">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Unicode Block Subset Breakdown <span class="tag-chip" id="cmapOffsetChip">—</span></h2>
+            <div class="panel-meta" id="cmapTotalMeta">0 mapped codepoints</div>
+          </div>
+          <div class="bar-list" id="cmapBlockBars"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Codepoint Lookup</h2>
+            <div class="panel-meta">Char or <code>U+XXXX</code></div>
+          </div>
+          <div class="toolbar" style="margin-bottom: 12px;">
+            <input type="text" id="cpInput" class="input" value="U+0030" placeholder="e.g. A or U+0030" aria-label="Lookup Unicode codepoint" style="flex:1; min-width:120px;">
+            <button type="button" class="btn btn-amber" id="cpLookupBtn">Inspect</button>
+          </div>
+          <div id="cpResult" class="kv-grid"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">cmap Encoding Subtables</h2>
+          <div class="panel-meta">Decoded formats: 0, 4, 6, 12</div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Platform</th>
+                <th>Encoding</th>
+                <th>Subtable Offset</th>
+                <th>Format</th>
+                <th>Length</th>
+                <th>Mapped Codepoints</th>
+              </tr>
+            </thead>
+            <tbody id="cmapSubtablesBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Mapped Character Sample</h2>
+          <div class="panel-meta">Click any glyph to open its wireframe</div>
+        </div>
+        <div class="cmap-sample-grid" id="cmapSampleGrid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: glyf & Tabular Figures -->
+    <section id="tab-glyf" class="tab-panel" role="tabpanel">
+      <div class="asym-col">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Tabular Figures Width Matrix (<code>0–9</code>)</h2>
+            <div class="panel-meta" id="tabularVerdict">—</div>
+          </div>
+          <div class="digit-grid" id="digitGrid"></div>
+          <div class="panel-head" style="margin-top: 20px; margin-bottom: 10px;">
+            <h2 class="panel-title">Heaviest Glyphs (Outline Bloat Radar)</h2>
+            <div class="panel-meta" id="glyfStatsMeta">—</div>
+          </div>
+          <div class="bar-list" id="heavyGlyphBars"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Binary Wireframe Preview <span class="tag-chip" id="wireframeGidChip">GID 0</span></h2>
+            <div class="panel-meta" id="wireframeMeta">Simple quadratic Bézier decoder</div>
+          </div>
+          <div class="canvas-stage">
+            <canvas id="glyphCanvas" width="360" height="290" aria-label="Decoded TrueType glyph outline wireframe canvas"></canvas>
+            <div class="toolbar" style="width:100%; justify-content:space-between;">
+              <label for="glyphIdSelect" class="mono-dim" style="font-family:var(--font-mono);font-size:0.74rem;">Inspect Glyph:</label>
+              <select id="glyphIdSelect" class="select" aria-label="Select glyph ID to render"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Glyph Table Slice (<code>loca</code> + <code>glyf</code> + <code>hmtx</code>)</h2>
+          <div class="panel-meta" id="glyphSliceMeta">First 120 glyphs</div>
+        </div>
+        <div class="table-wrap" style="max-height: 380px; overflow-y: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>GID</th>
+                <th>Char</th>
+                <th>Byte Offset</th>
+                <th>Bytes</th>
+                <th>Contours</th>
+                <th>Adv Width</th>
+                <th>LSB</th>
+                <th>BBox</th>
+              </tr>
+            </thead>
+            <tbody id="glyphTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: GSUB / GPOS -->
+    <section id="tab-gsub" class="tab-panel" role="tabpanel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Essential OpenType Feature Checklist</h2>
+          <div class="panel-meta">Checked against binary GSUB &amp; GPOS FeatureLists</div>
+        </div>
+        <div class="chip-grid" id="essentialFeatChips"></div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">GSUB Substitution Features <span class="tag-chip" id="gsubOffsetChip">—</span></h2>
+            <div class="panel-meta" id="gsubHeaderMeta">—</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tag</th>
+                  <th>Meaning</th>
+                  <th>Lookups</th>
+                  <th>Offset</th>
+                </tr>
+              </thead>
+              <tbody id="gsubBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">GPOS Positioning Features <span class="tag-chip" id="gposOffsetChip">—</span></h2>
+            <div class="panel-meta" id="gposHeaderMeta">—</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tag</th>
+                  <th>Meaning</th>
+                  <th>Lookups</th>
+                  <th>Offset</th>
+                </tr>
+              </thead>
+              <tbody id="gposBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Script Tags Declared</h2>
+          <div class="panel-meta">Extracted from ScriptList tables</div>
+        </div>
+        <div class="chip-grid" id="scriptTagChips"></div>
+      </div>
+    </section>
+
+    <!-- TAB 6: kern -->
+    <section id="tab-kern" class="tab-panel" role="tabpanel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Kerning Pairs (<code>kern</code> format 0) <span class="tag-chip" id="kernOffsetChip">—</span></h2>
+          <div class="toolbar">
+            <input type="text" id="kernSearch" class="input" placeholder="Filter char or GID…" aria-label="Filter kerning pairs">
+            <span class="panel-meta" id="kernMeta">—</span>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height: 440px; overflow-y: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Pair</th>
+                <th>Left GID</th>
+                <th>Right GID</th>
+                <th>Value (FUnits)</th>
+                <th>Adjustment</th>
+              </tr>
+            </thead>
+            <tbody id="kernBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: Hex Inspector -->
+    <section id="tab-hex" class="tab-panel" role="tabpanel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Raw Binary Hex Inspector <span class="tag-chip" id="hexActiveChip">Header</span></h2>
+          <div class="toolbar">
+            <select id="hexTableSelect" class="select" aria-label="Select SFNT table for hex dump"></select>
+            <input type="text" id="hexOffsetInput" class="input" value="0x0" placeholder="Offset (0x...)" aria-label="Hex dump start offset" style="width: 124px;">
+            <select id="hexLengthSelect" class="select" aria-label="Hex dump byte length">
+              <option value="256">256 bytes</option>
+              <option value="512" selected>512 bytes</option>
+              <option value="1024">1024 bytes</option>
+              <option value="2048">2048 bytes</option>
+            </select>
+            <button type="button" class="btn btn-amber" id="hexGoBtn">Jump</button>
+          </div>
+        </div>
+        <div class="hex-grid" id="hexDump" aria-label="Interactive hexadecimal byte dump"></div>
+        <div class="byte-inspector" id="byteInspector"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div class="footer-credit">
+          Engineered by <strong>Neal Frazier Tech (@1nc0gn30)</strong> &bull; <strong>NullAI Platform</strong>
+        </div>
+        <div class="footer-links">
+          <a href="https://www.nealfrazier.tech/autopilot-100" target="_blank" rel="noopener noreferrer" class="footer-link">Autopilot 100</a>
+          <a href="https://x.com/nealfraziertech" target="_blank" rel="noopener noreferrer" class="footer-link">@nealfraziertech</a>
+          <a href="https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X" target="_blank" rel="noopener noreferrer" class="footer-link coffee">☕ Buy Us a Coffee</a>
+        </div>
+      </div>
+      <div class="footer-sub">
+        <span>Project #012 &bull; Day 4 of 100 Websites in 30 Days: AI Autopilot Edition</span>
+        <span>Zero paywalls &bull; 100% browser-local DataView parsing</span>
+        <button type="button" class="copy-sol" id="copySolBtn" title="Copy Solana tip address">SOL Tip: GG2eQ…xdXoK (Copy)</button>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // Lookup Dictionaries
+    // =========================================================================
+    const TABLE_META = {
+      head: { cat: "metrics", color: "#38bdf8", desc: "Font header" },
+      hhea: { cat: "metrics", color: "#38bdf8", desc: "Horizontal header" },
+      hmtx: { cat: "metrics", color: "#38bdf8", desc: "Horizontal metrics" },
+      maxp: { cat: "metrics", color: "#38bdf8", desc: "Maximum profile" },
+      "OS/2": { cat: "metrics", color: "#0ea5e9", desc: "OS/2 & Windows metrics" },
+      cmap: { cat: "metrics", color: "#22d3ee", desc: "Character to glyph map" },
+      vhea: { cat: "metrics", color: "#38bdf8", desc: "Vertical header" },
+      vmtx: { cat: "metrics", color: "#38bdf8", desc: "Vertical metrics" },
+      glyf: { cat: "outline", color: "#f5a623", desc: "TrueType glyph outlines" },
+      loca: { cat: "outline", color: "#fbbf24", desc: "Index to glyph location" },
+      "CFF ": { cat: "outline", color: "#f59e0b", desc: "Compact Font Format" },
+      "CFF2": { cat: "outline", color: "#f59e0b", desc: "Compact Font Format v2" },
+      gvar: { cat: "outline", color: "#d97706", desc: "Glyph variations" },
+      GSUB: { cat: "layout", color: "#a78bfa", desc: "Glyph substitution" },
+      GPOS: { cat: "layout", color: "#8b5cf6", desc: "Glyph positioning" },
+      GDEF: { cat: "layout", color: "#c4b5fd", desc: "Glyph definition" },
+      kern: { cat: "layout", color: "#a78bfa", desc: "Kerning table" },
+      name: { cat: "meta", color: "#34d399", desc: "Naming table" },
+      post: { cat: "meta", color: "#10b981", desc: "PostScript info" },
+      fvar: { cat: "meta", color: "#6ee7b7", desc: "Font variations" },
+      avar: { cat: "meta", color: "#6ee7b7", desc: "Axis variations" },
+      STAT: { cat: "meta", color: "#34d399", desc: "Style attributes" }
+    };
+
+    const OPENTYPE_FEATURES = {
+      tnum: "Tabular Figures (monospaced digits)",
+      lnum: "Lining Figures",
+      onum: "Oldstyle Figures",
+      pnum: "Proportional Figures",
+      liga: "Standard Ligatures",
+      dlig: "Discretionary Ligatures",
+      hlig: "Historical Ligatures",
+      clig: "Contextual Ligatures",
+      calt: "Contextual Alternates",
+      smcp: "Small Capitals",
+      c2sc: "Caps to Small Caps",
+      case: "Case-Sensitive Forms",
+      zero: "Slashed Zero",
+      frac: "Diagonal Fractions",
+      sups: "Superscript",
+      subs: "Subscript",
+      ordn: "Ordinals",
+      kern: "Pair Kerning",
+      mark: "Mark Positioning",
+      mkmk: "Mark-to-Mark Positioning",
+      cpsp: "Capital Spacing",
+      salt: "Stylistic Alternates",
+      swsh: "Swash",
+      titl: "Titling Alternates",
+      hist: "Historical Forms",
+      ornm: "Ornaments",
+      cv01: "Character Variant 01",
+      ss01: "Stylistic Set 01",
+      ss02: "Stylistic Set 02",
+      ss14: "Stylistic Set 14 (often unused)",
+      ss18: "Stylistic Set 18 (often unused)",
+      locl: "Localized Forms",
+      ccmp: "Glyph Composition/Decomposition",
+      aalt: "Access All Alternates"
+    };
+
+    const ESSENTIAL_FEATURES = [
+      { tag: "tnum", table: "GSUB", label: "Tabular Figures" },
+      { tag: "lnum", table: "GSUB", label: "Lining Figures" },
+      { tag: "liga", table: "GSUB", label: "Std Ligatures" },
+      { tag: "calt", table: "GSUB", label: "Contextual Alt" },
+      { tag: "zero", table: "GSUB", label: "Slashed Zero" },
+      { tag: "frac", table: "GSUB", label: "Fractions" },
+      { tag: "smcp", table: "GSUB", label: "Small Caps" },
+      { tag: "kern", table: "GPOS/kern", label: "Kerning" },
+      { tag: "mark", table: "GPOS", label: "Mark Anchors" }
+    ];
+
+    const OBSCURE_TAGS = new Set(["hist", "ornm", "salt", "swsh", "titl", "ss14", "ss15", "ss16", "ss17", "ss18", "ss19", "ss20"]);
+
+    const OS2_UNICODE_RANGES = [
+      "Basic Latin", "Latin-1 Supplement", "Latin Extended-A", "Latin Extended-B",
+      "IPA Extensions", "Spacing Modifier", "Combining Diacritical", "Greek & Coptic",
+      "Coptic", "Cyrillic", "Armenian", "Hebrew",
+      "Vai", "Arabic", "NKo", "Devanagari",
+      "Bengali", "Gurmukhi", "Gujarati", "Oriya",
+      "Tamil", "Telugu", "Kannada", "Malayalam",
+      "Thai", "Lao", "Georgian", "Balinese",
+      "Hangul Jamo", "Latin Extended Add.", "Greek Extended", "General Punctuation",
+      "Superscripts/Subscripts", "Currency Symbols", "Comb. Diacritical Symbols", "Letterlike Symbols",
+      "Number Forms", "Arrows", "Mathematical Operators", "Misc Technical",
+      "Control Pictures", "OCR", "Enclosed Alphanumerics", "Box Drawing",
+      "Block Elements", "Geometric Shapes", "Misc Symbols", "Dingbats",
+      "CJK Symbols", "Hiragana", "Katakana", "Bopomofo",
+      "Hangul Compat Jamo", "Phags-pa", "Enclosed CJK", "CJK Compatibility",
+      "Hangul Syllables", "Non-Plane 0 (Emoji/SMP)", "Phoenician", "CJK Unified Ideographs"
+    ];
+
+    const UNICODE_BLOCKS = [
+      { name: "Basic Latin", start: 0x0000, end: 0x007F },
+      { name: "Latin-1 Supplement", start: 0x0080, end: 0x00FF },
+      { name: "Latin Extended-A", start: 0x0100, end: 0x017F },
+      { name: "Latin Extended-B", start: 0x0180, end: 0x024F },
+      { name: "Greek & Coptic", start: 0x0370, end: 0x03FF },
+      { name: "Cyrillic", start: 0x0400, end: 0x04FF },
+      { name: "Hebrew", start: 0x0590, end: 0x05FF },
+      { name: "Arabic", start: 0x0600, end: 0x06FF },
+      { name: "General Punctuation", start: 0x2000, end: 0x206F },
+      { name: "Currency Symbols", start: 0x20A0, end: 0x20CF },
+      { name: "Arrows", start: 0x2190, end: 0x21FF },
+      { name: "Math Operators", start: 0x2200, end: 0x22FF },
+      { name: "Geometric Shapes", start: 0x25A0, end: 0x25FF },
+      { name: "CJK Unified", start: 0x4E00, end: 0x9FFF },
+      { name: "Hangul Syllables", start: 0xAC00, end: 0xD7AF },
+      { name: "Emoji / SMP", start: 0x1F000, end: 0x1FFFF }
+    ];
+
+    const WEIGHT_NAMES = {
+      100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular",
+      500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black"
+    };
+
+    const PLATFORM_NAMES = { 0: "Unicode", 1: "Macintosh", 3: "Windows", 4: "Custom" };
+
+    // =========================================================================
+    // Helpers
+    // =========================================================================
+    function readTag(view, offset) {
+      if (offset + 4 > view.byteLength) return "????";
+      let s = "";
+      for (let i = 0; i < 4; i++) {
+        const b = view.getUint8(offset + i);
+        s += (b >= 32 && b <= 126) ? String.fromCharCode(b) : ".";
+      }
+      return s;
+    }
+
+    function hex(num, pad = 6) {
+      return "0x" + (num >>> 0).toString(16).toUpperCase().padStart(pad, "0");
+    }
+
+    function fmtBytes(n) {
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function safeChar(cp) {
+      if (cp < 0x20 || (cp >= 0x7F && cp <= 0x9F)) return "·";
+      try { return String.fromCodePoint(cp); } catch { return "?"; }
+    }
+
+    function escHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function calcTableChecksum(view, offset, length) {
+      const nLongs = Math.ceil(length / 4);
+      let sum = 0;
+      for (let i = 0; i < nLongs; i++) {
+        const pos = offset + i * 4;
+        let val = 0;
+        if (pos + 4 <= view.byteLength) {
+          val = view.getUint32(pos, false);
+        } else {
+          for (let b = 0; b < 4; b++) {
+            const p = pos + b;
+            val = (val << 8) | (p < offset + length && p < view.byteLength ? view.getUint8(p) : 0);
+          }
+          val >>>= 0;
+        }
+        sum = (sum + val) >>> 0;
+      }
+      return sum;
+    }
+
+    function getUnicodeBlock(cp) {
+      for (const b of UNICODE_BLOCKS) {
+        if (cp >= b.start && cp <= b.end) return b.name;
+      }
+      return cp > 0xFFFF ? "Supplementary Plane" : "Other BMP";
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    // =========================================================================
+    // Real Binary SFNT Parser (DataView)
+    // =========================================================================
+    function parseSFNT(buffer, fileName) {
+      const view = new DataView(buffer);
+      const result = {
+        fileName,
+        byteLength: buffer.byteLength,
+        buffer,
+        view,
+        format: "Unknown",
+        warning: null,
+        sfntVersion: 0,
+        sfntOffset: 0,
+        numTables: 0,
+        tables: [],
+        tableMap: {},
+        head: null,
+        hhea: null,
+        maxp: null,
+        hmtx: null,
+        os2: null,
+        name: { family: "", subfamily: "", fullName: "", version: "" },
+        cmap: null,
+        glyphs: [],
+        glyphById: {},
+        gidToChar: {},
+        gsub: null,
+        gpos: null,
+        kern: null,
+        findings: []
+      };
+
+      if (buffer.byteLength < 12) {
+        result.warning = "File is smaller than 12 bytes — not a valid SFNT font binary.";
+        return result;
+      }
+
+      const magic = view.getUint32(0, false);
+      const magicTag = readTag(view, 0);
+
+      if (magicTag === "wOF2") {
+        result.format = "WOFF 2.0 (Brotli)";
+        const totalSfntSize = buffer.byteLength >= 20 ? view.getUint32(16, false) : 0;
+        const totalCompressedSize = buffer.byteLength >= 24 ? view.getUint32(20, false) : 0;
+        const numTables = buffer.byteLength >= 14 ? view.getUint16(12, false) : 0;
+        result.numTables = numTables;
+        result.warning = `Detected WOFF 2.0 binary (${numTables} tables, ${fmtBytes(totalCompressedSize)} compressed → ${fmtBytes(totalSfntSize)} SFNT). WOFF2 uses Brotli compression which requires an external WASM decoder; drop an uncompressed .ttf or .otf file (or try the built-in real binary samples) for full OS/2, cmap, glyf, GSUB, and kern table dissection.`;
+        return result;
+      }
+
+      if (magicTag === "wOFF") {
+        result.format = "WOFF 1.0 (zlib)";
+        const numTables = buffer.byteLength >= 14 ? view.getUint16(12, false) : 0;
+        result.numTables = numTables;
+        let off = 44;
+        for (let i = 0; i < numTables && off + 20 <= buffer.byteLength; i++) {
+          const tag = readTag(view, off);
+          const offset = view.getUint32(off + 4, false);
+          const compLength = view.getUint32(off + 8, false);
+          const origLength = view.getUint32(off + 12, false);
+          const checksum = view.getUint32(off + 16, false);
+          const rec = { tag, checksum, calcChecksum: checksum, checksumOk: true, offset, length: compLength, origLength };
+          result.tables.push(rec);
+          result.tableMap[tag] = rec;
+          off += 20;
+        }
+        result.warning = `Detected WOFF 1.0 binary (${numTables} compressed table entries listed in the directory below). Drop an uncompressed .ttf/.otf file to inspect decoded outlines and OpenType lookups.`;
+        return result;
+      }
+
+      if (magicTag === "ttcf") {
+        result.format = "TrueType Collection (.ttc)";
+        const numFonts = view.getUint32(8, false);
+        if (numFonts > 0 && buffer.byteLength >= 16) {
+          result.sfntOffset = view.getUint32(12, false);
+          result.warning = `TrueType Collection containing ${numFonts} fonts. Dissecting font #0 at offset ${hex(result.sfntOffset)}.`;
+        } else {
+          result.warning = "Invalid TrueType Collection header.";
+          return result;
+        }
+      }
+
+      const base = result.sfntOffset;
+      if (base + 12 > buffer.byteLength) {
+        result.warning = "Truncated SFNT offset table.";
+        return result;
+      }
+
+      result.sfntVersion = view.getUint32(base, false);
+      const sfntTag = readTag(view, base);
+      if (result.format === "Unknown") {
+        if (result.sfntVersion === 0x00010000 || sfntTag === "true") {
+          result.format = "TrueType (.ttf)";
+        } else if (sfntTag === "OTTO") {
+          result.format = "OpenType CFF (.otf)";
+        } else {
+          result.warning = `Unrecognized SFNT signature (${hex(result.sfntVersion, 8)} / "${sfntTag}"). Attempting table parse anyway.`;
+          result.format = `Custom (${sfntTag})`;
+        }
+      }
+
+      result.numTables = view.getUint16(base + 4, false);
+      const dirStart = base + 12;
+
+      for (let i = 0; i < result.numTables; i++) {
+        const off = dirStart + i * 16;
+        if (off + 16 > buffer.byteLength) break;
+        const tag = readTag(view, off);
+        const checksum = view.getUint32(off + 4, false);
+        const offset = view.getUint32(off + 8, false);
+        const length = view.getUint32(off + 12, false);
+        let calcChecksum = 0;
+        if (offset + length <= buffer.byteLength) {
+          calcChecksum = calcTableChecksum(view, offset, length);
+          if (tag === "head" && length >= 12) {
+            const adj = view.getUint32(offset + 8, false);
+            calcChecksum = (calcChecksum - adj) >>> 0;
+          }
+        }
+        const rec = {
+          tag,
+          dirOffset: off,
+          checksum,
+          calcChecksum,
+          checksumOk: tag === "head" ? true : (calcChecksum === checksum),
+          offset,
+          length,
+          cat: (TABLE_META[tag] && TABLE_META[tag].cat) || "other",
+          color: (TABLE_META[tag] && TABLE_META[tag].color) || "#64748b",
+          desc: (TABLE_META[tag] && TABLE_META[tag].desc) || "Custom / Vendor table"
+        };
+        result.tables.push(rec);
+        result.tableMap[tag] = rec;
+      }
+
+      // 1. head
+      const headRec = result.tableMap["head"];
+      if (headRec && headRec.offset + 52 <= buffer.byteLength) {
+        const o = headRec.offset;
+        result.head = {
+          offset: o,
+          unitsPerEm: view.getUint16(o + 18, false),
+          xMin: view.getInt16(o + 36, false),
+          yMin: view.getInt16(o + 38, false),
+          xMax: view.getInt16(o + 40, false),
+          yMax: view.getInt16(o + 42, false),
+          macStyle: view.getUint16(o + 44, false),
+          lowestRecPPEM: view.getUint16(o + 46, false),
+          indexToLocFormat: view.getInt16(o + 50, false)
+        };
+      }
+
+      // 2. hhea
+      const hheaRec = result.tableMap["hhea"];
+      if (hheaRec && hheaRec.offset + 36 <= buffer.byteLength) {
+        const o = hheaRec.offset;
+        result.hhea = {
+          ascender: view.getInt16(o + 4, false),
+          descender: view.getInt16(o + 6, false),
+          lineGap: view.getInt16(o + 8, false),
+          advanceWidthMax: view.getUint16(o + 10, false),
+          numberOfHMetrics: view.getUint16(o + 34, false)
+        };
+      }
+
+      // 3. maxp
+      const maxpRec = result.tableMap["maxp"];
+      if (maxpRec && maxpRec.offset + 6 <= buffer.byteLength) {
+        result.maxp = {
+          version: view.getUint32(maxpRec.offset, false),
+          numGlyphs: view.getUint16(maxpRec.offset + 4, false)
+        };
+      }
+
+      // 4. hmtx
+      const hmtxRec = result.tableMap["hmtx"];
+      if (hmtxRec && result.hhea && result.maxp) {
+        const nH = Math.min(result.hhea.numberOfHMetrics, result.maxp.numGlyphs);
+        const metrics = [];
+        let o = hmtxRec.offset;
+        let lastAdv = 0;
+        for (let i = 0; i < nH && o + 4 <= buffer.byteLength; i++) {
+          lastAdv = view.getUint16(o, false);
+          const lsb = view.getInt16(o + 2, false);
+          metrics.push({ advanceWidth: lastAdv, lsb });
+          o += 4;
+        }
+        for (let i = nH; i < result.maxp.numGlyphs; i++) {
+          const lsb = o + 2 <= buffer.byteLength ? view.getInt16(o, false) : 0;
+          metrics.push({ advanceWidth: lastAdv, lsb });
+          o += 2;
+        }
+        result.hmtx = metrics;
+      }
+
+      // 5. name
+      const nameRec = result.tableMap["name"];
+      if (nameRec && nameRec.offset + 6 <= buffer.byteLength) {
+        const o = nameRec.offset;
+        const count = view.getUint16(o + 2, false);
+        const strOff = o + view.getUint16(o + 4, false);
+        for (let i = 0; i < count; i++) {
+          const r = o + 6 + i * 12;
+          if (r + 12 > buffer.byteLength) break;
+          const platformID = view.getUint16(r, false);
+          const nameID = view.getUint16(r + 6, false);
+          const len = view.getUint16(r + 8, false);
+          const offset = strOff + view.getUint16(r + 10, false);
+          if (offset + len > buffer.byteLength) continue;
+          let txt = "";
+          if (platformID === 3 || platformID === 0) {
+            for (let b = 0; b + 1 < len; b += 2) {
+              txt += String.fromCharCode(view.getUint16(offset + b, false));
+            }
+          } else {
+            for (let b = 0; b < len; b++) {
+              txt += String.fromCharCode(view.getUint8(offset + b));
+            }
+          }
+          if (nameID === 1 && (!result.name.family || platformID === 3)) result.name.family = txt;
+          if (nameID === 2 && (!result.name.subfamily || platformID === 3)) result.name.subfamily = txt;
+          if (nameID === 4 && (!result.name.fullName || platformID === 3)) result.name.fullName = txt;
+          if (nameID === 5 && (!result.name.version || platformID === 3)) result.name.version = txt;
+        }
+      }
+
+      // 6. OS/2
+      const os2Rec = result.tableMap["OS/2"];
+      if (os2Rec && os2Rec.offset + 78 <= buffer.byteLength) {
+        const o = os2Rec.offset;
+        const version = view.getUint16(o, false);
+        const ulUR = [
+          view.getUint32(o + 42, false),
+          view.getUint32(o + 46, false),
+          view.getUint32(o + 50, false),
+          view.getUint32(o + 54, false)
+        ];
+        const activeRanges = [];
+        for (let i = 0; i < OS2_UNICODE_RANGES.length; i++) {
+          const word = ulUR[Math.floor(i / 32)];
+          const bit = i % 32;
+          if ((word >>> bit) & 1) activeRanges.push(OS2_UNICODE_RANGES[i]);
+        }
+        result.os2 = {
+          offset: o,
+          version,
+          xAvgCharWidth: view.getInt16(o + 2, false),
+          usWeightClass: view.getUint16(o + 4, false),
+          usWidthClass: view.getUint16(o + 6, false),
+          fsType: view.getUint16(o + 8, false),
+          ySubscriptXSize: view.getInt16(o + 10, false),
+          ySubscriptYSize: view.getInt16(o + 12, false),
+          ySuperscriptXSize: view.getInt16(o + 18, false),
+          ySuperscriptYSize: view.getInt16(o + 20, false),
+          yStrikeoutSize: view.getInt16(o + 26, false),
+          yStrikeoutPosition: view.getInt16(o + 28, false),
+          achVendID: readTag(view, o + 58),
+          fsSelection: view.getUint16(o + 62, false),
+          usFirstCharIndex: view.getUint16(o + 64, false),
+          usLastCharIndex: view.getUint16(o + 66, false),
+          sTypoAscender: view.getInt16(o + 68, false),
+          sTypoDescender: view.getInt16(o + 70, false),
+          sTypoLineGap: view.getInt16(o + 72, false),
+          usWinAscent: view.getUint16(o + 74, false),
+          usWinDescent: view.getUint16(o + 76, false),
+          sxHeight: (version >= 2 && o + 88 <= buffer.byteLength) ? view.getInt16(o + 86, false) : null,
+          sCapHeight: (version >= 2 && o + 90 <= buffer.byteLength) ? view.getInt16(o + 88, false) : null,
+          ulUnicodeRange: ulUR,
+          activeRanges
+        };
+      }
+
+      // 7. cmap
+      const cmapRec = result.tableMap["cmap"];
+      if (cmapRec && cmapRec.offset + 4 <= buffer.byteLength) {
+        result.cmap = parseCmap(view, cmapRec.offset, cmapRec.length);
+        // Prefer Unicode full mapping (format 12 > format 4 > format 6 > format 0)
+        const bestMap = result.cmap.bestMap;
+        for (const [cp, gid] of bestMap.entries()) {
+          if (result.gidToChar[gid] === undefined) {
+            result.gidToChar[gid] = cp;
+          }
+        }
+      }
+
+      // 8. loca + glyf
+      const locaRec = result.tableMap["loca"];
+      const glyfRec = result.tableMap["glyf"];
+      if (locaRec && glyfRec && result.head && result.maxp) {
+        const numGlyphs = result.maxp.numGlyphs;
+        const isLong = result.head.indexToLocFormat === 1;
+        const offsets = [];
+        for (let i = 0; i <= numGlyphs; i++) {
+          const p = locaRec.offset + i * (isLong ? 4 : 2);
+          if (p + (isLong ? 4 : 2) > buffer.byteLength) break;
+          offsets.push(isLong ? view.getUint32(p, false) : view.getUint16(p, false) * 2);
+        }
+        for (let gid = 0; gid < Math.min(numGlyphs, offsets.length - 1); gid++) {
+          const gOff = glyfRec.offset + offsets[gid];
+          const gLen = Math.max(0, offsets[gid + 1] - offsets[gid]);
+          let numberOfContours = 0;
+          let xMin = 0, yMin = 0, xMax = 0, yMax = 0;
+          if (gLen >= 10 && gOff + 10 <= buffer.byteLength) {
+            numberOfContours = view.getInt16(gOff, false);
+            xMin = view.getInt16(gOff + 2, false);
+            yMin = view.getInt16(gOff + 4, false);
+            xMax = view.getInt16(gOff + 6, false);
+            yMax = view.getInt16(gOff + 8, false);
+          }
+          const hm = result.hmtx && result.hmtx[gid] ? result.hmtx[gid] : { advanceWidth: 0, lsb: 0 };
+          const gObj = {
+            gid,
+            cp: result.gidToChar[gid] !== undefined ? result.gidToChar[gid] : null,
+            offset: gOff,
+            length: gLen,
+            numberOfContours,
+            xMin, yMin, xMax, yMax,
+            advanceWidth: hm.advanceWidth,
+            lsb: hm.lsb
+          };
+          result.glyphs.push(gObj);
+          result.glyphById[gid] = gObj;
+        }
+      }
+
+      // 9. GSUB / GPOS
+      const gsubRec = result.tableMap["GSUB"];
+      if (gsubRec) result.gsub = parseOTLayout(view, gsubRec.offset, gsubRec.length);
+      const gposRec = result.tableMap["GPOS"];
+      if (gposRec) result.gpos = parseOTLayout(view, gposRec.offset, gposRec.length);
+
+      // 10. kern
+      const kernRec = result.tableMap["kern"];
+      if (kernRec) result.kern = parseKern(view, kernRec.offset, kernRec.length, result.gidToChar);
+
+      // 11. Build Diagnostics
+      result.findings = buildFindings(result);
+      return result;
+    }
+
+    function parseCmap(view, base, totalLen) {
+      const numTables = view.getUint16(base + 2, false);
+      const subtables = [];
+      let bestMap = new Map();
+      let bestScore = -1;
+
+      for (let i = 0; i < numTables; i++) {
+        const recOff = base + 4 + i * 8;
+        if (recOff + 8 > view.byteLength) break;
+        const platformID = view.getUint16(recOff, false);
+        const encodingID = view.getUint16(recOff + 2, false);
+        const subOff = base + view.getUint32(recOff + 4, false);
+        if (subOff + 4 > view.byteLength) continue;
+        const format = view.getUint16(subOff, false);
+        let length = 0;
+        const map = new Map();
+
+        if (format === 0 && subOff + 262 <= view.byteLength) {
+          length = view.getUint16(subOff + 2, false);
+          for (let c = 0; c < 256; c++) {
+            const gid = view.getUint8(subOff + 6 + c);
+            if (gid !== 0) map.set(c, gid);
+          }
+        } else if (format === 4 && subOff + 14 <= view.byteLength) {
+          length = view.getUint16(subOff + 2, false);
+          const segCount = view.getUint16(subOff + 6, false) / 2;
+          const endCountOff = subOff + 14;
+          const startCountOff = endCountOff + segCount * 2 + 2;
+          const idDeltaOff = startCountOff + segCount * 2;
+          const idRangeOff = idDeltaOff + segCount * 2;
+          for (let s = 0; s < segCount; s++) {
+            if (idRangeOff + s * 2 + 2 > view.byteLength) break;
+            const endC = view.getUint16(endCountOff + s * 2, false);
+            const startC = view.getUint16(startCountOff + s * 2, false);
+            const idDelta = view.getInt16(idDeltaOff + s * 2, false);
+            const rangeOffVal = view.getUint16(idRangeOff + s * 2, false);
+            if (startC === 0xFFFF && endC === 0xFFFF) break;
+            for (let c = startC; c <= endC && map.size < 65536; c++) {
+              let gid = 0;
+              if (rangeOffVal === 0) {
+                gid = (c + idDelta) & 0xFFFF;
+              } else {
+                const glyphAddr = idRangeOff + s * 2 + rangeOffVal + (c - startC) * 2;
+                if (glyphAddr + 2 <= view.byteLength) {
+                  const val = view.getUint16(glyphAddr, false);
+                  if (val !== 0) gid = (val + idDelta) & 0xFFFF;
+                }
+              }
+              if (gid !== 0) map.set(c, gid);
+            }
+          }
+        } else if (format === 6 && subOff + 10 <= view.byteLength) {
+          length = view.getUint16(subOff + 2, false);
+          const firstCode = view.getUint16(subOff + 6, false);
+          const entryCount = view.getUint16(subOff + 8, false);
+          for (let j = 0; j < entryCount && subOff + 10 + j * 2 + 2 <= view.byteLength; j++) {
+            const gid = view.getUint16(subOff + 10 + j * 2, false);
+            if (gid !== 0) map.set(firstCode + j, gid);
+          }
+        } else if (format === 12 && subOff + 16 <= view.byteLength) {
+          length = view.getUint32(subOff + 4, false);
+          const numGroups = view.getUint32(subOff + 12, false);
+          for (let g = 0; g < numGroups && map.size < 131072; g++) {
+            const gOff = subOff + 16 + g * 12;
+            if (gOff + 12 > view.byteLength) break;
+            const startC = view.getUint32(gOff, false);
+            const endC = view.getUint32(gOff + 4, false);
+            const startG = view.getUint32(gOff + 8, false);
+            for (let c = startC; c <= endC && map.size < 131072; c++) {
+              const gid = startG + (c - startC);
+              if (gid !== 0) map.set(c, gid);
+            }
+          }
+        }
+
+        const score = (format === 12 ? 40 : format === 4 ? 30 : format === 6 ? 15 : 10) + (platformID === 3 || platformID === 0 ? 10 : 0);
+        if (map.size > 0 && score > bestScore) {
+          bestScore = score;
+          bestMap = map;
+        }
+        subtables.push({
+          platformID,
+          platform: PLATFORM_NAMES[platformID] || `ID ${platformID}`,
+          encodingID,
+          offset: subOff,
+          format,
+          length,
+          count: map.size
+        });
+      }
+
+      const blockCounts = {};
+      for (const cp of bestMap.keys()) {
+        const blk = getUnicodeBlock(cp);
+        blockCounts[blk] = (blockCounts[blk] || 0) + 1;
+      }
+      const blocks = Object.entries(blockCounts)
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count);
+
+      return { offset: base, totalLen, numTables, subtables, bestMap, blocks };
+    }
+
+    function parseOTLayout(view, base, totalLen) {
+      if (base + 10 > view.byteLength) return null;
+      const majorVersion = view.getUint16(base, false);
+      const minorVersion = view.getUint16(base + 2, false);
+      const scriptListOff = view.getUint16(base + 4, false);
+      const featureListOff = view.getUint16(base + 6, false);
+      const lookupListOff = view.getUint16(base + 8, false);
+
+      const scripts = [];
+      if (scriptListOff && base + scriptListOff + 2 <= view.byteLength) {
+        const sBase = base + scriptListOff;
+        const sCount = view.getUint16(sBase, false);
+        for (let i = 0; i < sCount; i++) {
+          const r = sBase + 2 + i * 6;
+          if (r + 6 > view.byteLength) break;
+          scripts.push(readTag(view, r));
+        }
+      }
+
+      const features = [];
+      if (featureListOff && base + featureListOff + 2 <= view.byteLength) {
+        const fBase = base + featureListOff;
+        const fCount = view.getUint16(fBase, false);
+        for (let i = 0; i < fCount; i++) {
+          const r = fBase + 2 + i * 6;
+          if (r + 6 > view.byteLength) break;
+          const tag = readTag(view, r);
+          const fOff = fBase + view.getUint16(r + 4, false);
+          let lookupCount = 0;
+          if (fOff + 4 <= view.byteLength) {
+            lookupCount = view.getUint16(fOff + 2, false);
+          }
+          features.push({
+            tag,
+            offset: fOff,
+            lookupCount,
+            desc: OPENTYPE_FEATURES[tag] || (tag.startsWith("ss") ? `Stylistic Set ${tag.slice(2)}` : tag.startsWith("cv") ? `Character Variant ${tag.slice(2)}` : "Custom / Vendor Feature")
+          });
+        }
+      }
+
+      let lookupCount = 0;
+      if (lookupListOff && base + lookupListOff + 2 <= view.byteLength) {
+        lookupCount = view.getUint16(base + lookupListOff, false);
+      }
+
+      return { offset: base, totalLen, version: `${majorVersion}.${minorVersion}`, scripts, features, lookupCount };
+    }
+
+    function parseKern(view, base, totalLen, gidToChar) {
+      if (base + 4 > view.byteLength) return null;
+      const version = view.getUint16(base, false);
+      const nTables = view.getUint16(base + 2, false);
+      const pairs = [];
+      let pos = base + 4;
+      for (let t = 0; t < nTables && pos + 6 <= view.byteLength; t++) {
+        const len = view.getUint16(pos + 2, false);
+        const coverage = view.getUint16(pos + 4, false);
+        const format = coverage >>> 8;
+        if (format === 0 && pos + 14 <= view.byteLength) {
+          const nPairs = view.getUint16(pos + 6, false);
+          let pOff = pos + 14;
+          const maxPairs = Math.min(nPairs, 600);
+          for (let i = 0; i < maxPairs && pOff + 6 <= view.byteLength; i++) {
+            const left = view.getUint16(pOff, false);
+            const right = view.getUint16(pOff + 2, false);
+            const value = view.getInt16(pOff + 4, false);
+            pairs.push({
+              left,
+              right,
+              value,
+              leftChar: gidToChar[left] !== undefined ? safeChar(gidToChar[left]) : `g${left}`,
+              rightChar: gidToChar[right] !== undefined ? safeChar(gidToChar[right]) : `g${right}`
+            });
+            pOff += 6;
+          }
+        }
+        pos += Math.max(len, 6);
+      }
+      return { offset: base, totalLen, version, nTables, pairs };
+    }
+
+    function checkTabularDigits(parsed) {
+      const digits = [];
+      const widths = new Set();
+      if (parsed.cmap && parsed.hmtx) {
+        for (let d = 0; d <= 9; d++) {
+          const cp = 0x30 + d;
+          const gid = parsed.cmap.bestMap.get(cp);
+          const width = (gid !== undefined && parsed.hmtx[gid]) ? parsed.hmtx[gid].advanceWidth : null;
+          digits.push({ char: String(d), cp, gid, width });
+          if (width !== null) widths.add(width);
+        }
+      }
+      const hasTnumTag = !!(parsed.gsub && parsed.gsub.features.some(f => f.tag === "tnum"));
+      const uniform = widths.size === 1 && digits.every(d => d.width !== null);
+      return { digits, uniqueWidths: [...widths], uniform, hasTnumTag };
+    }
+
+    function buildFindings(p) {
+      const findings = [];
+      const badChecks = p.tables.filter(t => !t.checksumOk);
+      if (badChecks.length === 0) {
+        findings.push({
+          level: "ok",
+          code: "CHECKSUM OK",
+          title: `All ${p.tables.length} SFNT table checksums verified`,
+          desc: "Every table directory uint32 checksum matches its binary byte slice in RAM."
+        });
+      } else {
+        findings.push({
+          level: "bad",
+          code: "CHECKSUM MISMATCH",
+          title: `${badChecks.length} table checksum mismatch(es) detected`,
+          desc: `Affected tables: ${badChecks.map(t => t.tag).join(", ")}. File may be modified or truncated.`
+        });
+      }
+
+      const tab = checkTabularDigits(p);
+      if (tab.uniform && tab.hasTnumTag) {
+        findings.push({
+          level: "ok",
+          code: "TABULAR READY",
+          title: "Uniform digits & GSUB tnum feature present",
+          desc: `All digits 0–9 share advance width ${tab.uniqueWidths[0]} FUnits, plus GSUB declares tnum.`
+        });
+      } else if (tab.uniform) {
+        findings.push({
+          level: "warn",
+          code: "PARTIAL TABULAR",
+          title: `Digits share width (${tab.uniqueWidths[0]}), no GSUB tnum tag`,
+          desc: "Default digits are monospaced, but CSS font-variant-numeric: tabular-nums has no explicit GSUB lookup."
+        });
+      } else {
+        findings.push({
+          level: "bad",
+          code: "MISSING TNUM",
+          title: "Proportional digits — tabular figures missing",
+          desc: `Digits 0–9 use ${tab.uniqueWidths.length} distinct widths (${tab.uniqueWidths.slice(0, 5).join(", ")} FUnits). Tables and live counters will jitter horizontally.`
+        });
+      }
+
+      // Check subset bloat
+      if (p.cmap && p.cmap.blocks.length >= 4) {
+        const nonLatin = p.cmap.blocks.filter(b => !b.name.includes("Latin") && !b.name.includes("Punctuation"));
+        if (nonLatin.length > 0) {
+          findings.push({
+            level: "warn",
+            code: "SUBSET BLOAT",
+            title: `${nonLatin.length} non-Latin Unicode blocks shipped in cmap`,
+            desc: `Includes ${nonLatin.slice(0, 3).map(b => `${b.name} (${b.count})`).join(", ")}. Subsetting can trim unused codepoints.`
+          });
+        }
+      }
+
+      // Heavy glyphs
+      if (p.glyphs.length > 0) {
+        const sizes = p.glyphs.map(g => g.length).sort((a, b) => a - b);
+        const med = sizes[Math.floor(sizes.length / 2)] || 1;
+        const bloated = p.glyphs.filter(g => g.length > Math.max(220, med * 3.5));
+        if (bloated.length > 0) {
+          findings.push({
+            level: "warn",
+            code: "HEAVY OUTLINES",
+            title: `${bloated.length} glyph(s) exceed 3.5× median byte size`,
+            desc: `Largest: GID ${bloated.sort((a, b) => b.length - a.length)[0].gid} (${bloated[0].length} B vs ${med} B median).`
+          });
+        }
+      }
+
+      // Unused/obscure OpenType features
+      if (p.gsub) {
+        const obscure = p.gsub.features.filter(f => OBSCURE_TAGS.has(f.tag));
+        if (obscure.length > 0) {
+          findings.push({
+            level: "info",
+            code: "UNUSED OT FEATS",
+            title: `${obscure.length} uncommon GSUB feature(s) present`,
+            desc: `Tags: ${[...new Set(obscure.map(f => f.tag))].join(", ")}. Consider pruning if unused in production.`
+          });
+        }
+      }
+
+      if (!p.kern && !(p.gpos && p.gpos.features.some(f => f.tag === "kern"))) {
+        findings.push({
+          level: "warn",
+          code: "NO KERNING",
+          title: "Neither kern table nor GPOS kern feature found",
+          desc: "Display pairings like AV, To, and Wa may appear loose."
+        });
+      } else if (p.kern) {
+        findings.push({
+          level: "ok",
+          code: "KERN ACTIVE",
+          title: `Legacy kern table with ${p.kern.pairs.length} pair(s)`,
+          desc: `Located at byte offset ${hex(p.kern.offset)} (${p.kern.totalLen} B).`
+        });
+      }
+
+      return findings;
+    }
+
+    // =========================================================================
+    // TrueType Simple Glyph Binary Wireframe Decoder & Canvas Renderer
+    // =========================================================================
+    function decodeSimpleGlyph(view, glyph) {
+      if (!glyph || glyph.numberOfContours <= 0 || glyph.length < 12) return null;
+      const o = glyph.offset;
+      const numContours = glyph.numberOfContours;
+      let p = o + 10;
+      const endPts = [];
+      for (let i = 0; i < numContours; i++) {
+        if (p + 2 > view.byteLength) return null;
+        endPts.push(view.getUint16(p, false));
+        p += 2;
+      }
+      const numPoints = endPts[endPts.length - 1] + 1;
+      if (p + 2 > view.byteLength || numPoints > 4000) return null;
+      const instLen = view.getUint16(p, false);
+      p += 2 + instLen;
+
+      // Flags
+      const flags = [];
+      while (flags.length < numPoints && p < view.byteLength) {
+        const f = view.getUint8(p++);
+        flags.push(f);
+        if (f & 0x08) { // repeat
+          const rep = view.getUint8(p++);
+          for (let r = 0; r < rep && flags.length < numPoints; r++) flags.push(f);
+        }
+      }
+
+      // X coords
+      const xs = [];
+      let curX = 0;
+      for (let i = 0; i < numPoints; i++) {
+        const f = flags[i] || 0;
+        let dx = 0;
+        if (f & 0x02) {
+          if (p >= view.byteLength) break;
+          dx = view.getUint8(p++);
+          if (!(f & 0x10)) dx = -dx;
+        } else if (!(f & 0x10)) {
+          if (p + 2 > view.byteLength) break;
+          dx = view.getInt16(p, false);
+          p += 2;
+        }
+        curX += dx;
+        xs.push(curX);
+      }
+
+      // Y coords
+      const ys = [];
+      let curY = 0;
+      for (let i = 0; i < numPoints; i++) {
+        const f = flags[i] || 0;
+        let dy = 0;
+        if (f & 0x04) {
+          if (p >= view.byteLength) break;
+          dy = view.getUint8(p++);
+          if (!(f & 0x20)) dy = -dy;
+        } else if (!(f & 0x20)) {
+          if (p + 2 > view.byteLength) break;
+          dy = view.getInt16(p, false);
+          p += 2;
+        }
+        curY += dy;
+        ys.push(curY);
+      }
+
+      const contours = [];
+      let start = 0;
+      for (const end of endPts) {
+        const pts = [];
+        for (let i = start; i <= end && i < xs.length && i < ys.length; i++) {
+          pts.push({ x: xs[i], y: ys[i], onCurve: !!(flags[i] & 0x01) });
+        }
+        contours.push(pts);
+        start = end + 1;
+      }
+      return { contours, numPoints };
+    }
+
+    function renderGlyphCanvas(parsed, gid) {
+      const canvas = document.getElementById("glyphCanvas");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const glyph = parsed.glyphById[gid];
+      const chip = document.getElementById("wireframeGidChip");
+      const meta = document.getElementById("wireframeMeta");
+
+      if (!glyph) {
+        chip.textContent = "N/A";
+        meta.textContent = "No glyf outline table present";
+        ctx.fillStyle = "#6b7489";
+        ctx.font = "13px JetBrains Mono, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("No TrueType glyf contour", w / 2, h / 2);
+        return;
+      }
+
+      const ch = glyph.cp !== null ? ` '${safeChar(glyph.cp)}'` : "";
+      chip.textContent = `GID ${gid}${ch}`;
+
+      if (glyph.numberOfContours === 0 || glyph.length === 0) {
+        meta.textContent = `Empty / space glyph · advWidth ${glyph.advanceWidth}`;
+        ctx.strokeStyle = "#38bdf8";
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(100, 70, 160, 150);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#9aa4ba";
+        ctx.font = "12px JetBrains Mono, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("Zero-contour glyph (space)", w / 2, h / 2);
+        return;
+      }
+
+      if (glyph.numberOfContours < 0) {
+        meta.textContent = `Composite glyph · ${glyph.length} B · advWidth ${glyph.advanceWidth}`;
+        ctx.fillStyle = "#f5a623";
+        ctx.font = "13px JetBrains Mono, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("Composite glyph (references sub-GIDs)", w / 2, h / 2);
+        return;
+      }
+
+      const decoded = decodeSimpleGlyph(parsed.view, glyph);
+      if (!decoded || decoded.contours.length === 0) {
+        meta.textContent = "Unable to decode contour bytes";
+        return;
+      }
+
+      meta.textContent = `${decoded.contours.length} contour(s) · ${decoded.numPoints} pts · ${glyph.length} B · adv ${glyph.advanceWidth}`;
+
+      const upm = (parsed.head && parsed.head.unitsPerEm) || 1000;
+      const asc = (parsed.hhea && parsed.hhea.ascender) || upm * 0.8;
+      const desc = (parsed.hhea && parsed.hhea.descender) || -upm * 0.2;
+      const pad = 28;
+      const spanX = Math.max(glyph.advanceWidth, glyph.xMax - glyph.xMin, upm * 0.55);
+      const spanY = Math.max(asc - desc, glyph.yMax - glyph.yMin, upm * 0.7);
+      const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanY);
+      const ox = (w - glyph.advanceWidth * scale) / 2;
+      const oy = pad + asc * scale;
+
+      const tx = (x) => ox + x * scale;
+      const ty = (y) => oy - y * scale;
+
+      // Baseline & advance width guide
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(12, ty(0));
+      ctx.lineTo(w - 12, ty(0));
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(245, 166, 35, 0.28)";
+      ctx.beginPath();
+      ctx.moveTo(tx(0), 12);
+      ctx.lineTo(tx(0), h - 12);
+      ctx.moveTo(tx(glyph.advanceWidth), 12);
+      ctx.lineTo(tx(glyph.advanceWidth), h - 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw contours
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#f5a623";
+      ctx.fillStyle = "rgba(245, 166, 35, 0.12)";
+      ctx.beginPath();
+      for (const pts of decoded.contours) {
+        if (pts.length === 0) continue;
+        ctx.moveTo(tx(pts[0].x), ty(pts[0].y));
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(tx(pts[i].x), ty(pts[i].y));
+        }
+        ctx.closePath();
+      }
+      ctx.fill("evenodd");
+      ctx.stroke();
+
+      // Draw control points
+      for (const pts of decoded.contours) {
+        for (const pt of pts) {
+          ctx.fillStyle = pt.onCurve ? "#38bdf8" : "#fb7185";
+          ctx.beginPath();
+          ctx.arc(tx(pt.x), ty(pt.y), 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Labels
+      ctx.fillStyle = "#6b7489";
+      ctx.font = "10px JetBrains Mono, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("baseline y=0", 14, ty(0) - 5);
+      ctx.fillText(`adv=${glyph.advanceWidth}`, tx(0) + 4, h - 12);
+    }
+
+    // =========================================================================
+    // Real In-Memory Binary TTF Synthesizer (Zero Fake Strings!)
+    // Produces genuinely valid SFNT .ttf binaries with valid checksums
+    // =========================================================================
+    class BinaryWriter {
+      constructor() { this.bytes = []; }
+      u8(v) { this.bytes.push(v & 0xFF); }
+      u16(v) { this.bytes.push((v >>> 8) & 0xFF, v & 0xFF); }
+      i16(v) { this.u16(v < 0 ? v + 0x10000 : v); }
+      u32(v) { this.bytes.push((v >>> 24) & 0xFF, (v >>> 16) & 0xFF, (v >>> 8) & 0xFF, v & 0xFF); }
+      tag(s) { for (let i = 0; i < 4; i++) this.u8(s.charCodeAt(i) || 32); }
+      pad4() { while (this.bytes.length % 4 !== 0) this.u8(0); }
+      toUint8() { return new Uint8Array(this.bytes); }
+    }
+
+    function encodeSimpleGlyph(contours) {
+      const w = new BinaryWriter();
+      let xMin = 32767, yMin = 32767, xMax = -32768, yMax = -32768;
+      const flat = [];
+      const ends = [];
+      for (const c of contours) {
+        for (const [x, y] of c) {
+          flat.push([x, y]);
+          if (x < xMin) xMin = x;
+          if (x > xMax) xMax = x;
+          if (y < yMin) yMin = y;
+          if (y > yMax) yMax = y;
+        }
+        ends.push(flat.length - 1);
+      }
+      w.i16(contours.length);
+      w.i16(xMin); w.i16(yMin); w.i16(xMax); w.i16(yMax);
+      for (const e of ends) w.u16(e);
+      w.u16(0); // instructions length
+      for (let i = 0; i < flat.length; i++) w.u8(0x01); // on-curve, 16-bit deltas
+      let px = 0;
+      for (const [x] of flat) { w.i16(x - px); px = x; }
+      let py = 0;
+      for (const [, y] of flat) { w.i16(y - py); py = y; }
+      return w.toUint8();
+    }
+
+    function makeRectContour(x0, y0, x1, y1) {
+      return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    }
+
+    function makeSampleGlyphContours(ch, adv) {
+      const l = 70, r = Math.max(200, adv - 70), t = 720, m = 360, b = 0, sw = 82;
+      if (ch === "0") return [makeRectContour(l, b, r, t), makeRectContour(l + sw, b + sw, r - sw, t - sw)];
+      if (ch === "1") return [makeRectContour((l + r) / 2 - sw / 2, b, (l + r) / 2 + sw / 2, t)];
+      if (ch === "2") return [makeRectContour(l, t - sw, r, t), makeRectContour(r - sw, m, r, t), makeRectContour(l, m, r, m + sw), makeRectContour(l, b, l + sw, m), makeRectContour(l, b, r, b + sw)];
+      if (ch === "3") return [makeRectContour(l, t - sw, r, t), makeRectContour(l + 40, m - sw / 2, r, m + sw / 2), makeRectContour(l, b, r, b + sw), makeRectContour(r - sw, b, r, t)];
+      if (ch === "4") return [makeRectContour(l, m, l + sw, t), makeRectContour(l, m, r, m + sw), makeRectContour(r - sw, b, r, t)];
+      if (ch === "5") return [makeRectContour(l, t - sw, r, t), makeRectContour(l, m, l + sw, t), makeRectContour(l, m, r, m + sw), makeRectContour(r - sw, b, r, m), makeRectContour(l, b, r, b + sw)];
+      if (ch === "6") return [makeRectContour(l, b, l + sw, t), makeRectContour(l, t - sw, r, t), makeRectContour(l, m, r, m + sw), makeRectContour(l, b, r, b + sw), makeRectContour(r - sw, b, r, m)];
+      if (ch === "7") return [makeRectContour(l, t - sw, r, t), makeRectContour(r - sw, b, r, t)];
+      if (ch === "8") return [makeRectContour(l, b, r, t), makeRectContour(l + sw, m + 36, r - sw, t - sw), makeRectContour(l + sw, b + sw, r - sw, m - 36)];
+      if (ch === "9") return [makeRectContour(l, m, l + sw, t), makeRectContour(l, t - sw, r, t), makeRectContour(l, m, r, m + sw), makeRectContour(r - sw, b, r, t), makeRectContour(l, b, r, b + sw)];
+      if (ch === "A") return [[ [l, b], [l + sw, b], [(l + r) / 2, t - 120], [r - sw, b], [r, b], [(l + r) / 2 + 45, t], [(l + r) / 2 - 45, t] ], makeRectContour(l + 105, 220, r - 105, 290)];
+      if (ch === "T") return [makeRectContour(l - 20, t - sw, r + 20, t), makeRectContour((l + r) / 2 - sw / 2, b, (l + r) / 2 + sw / 2, t)];
+      if (ch === "V") return [[ [l, t], [l + sw, t], [(l + r) / 2, 130], [r - sw, t], [r, t], [(l + r) / 2 + 45, b], [(l + r) / 2 - 45, b] ]];
+      return [makeRectContour(l, b, r, t), makeRectContour(l + sw, b + sw, r - sw, t - sw)];
+    }
+
+    function buildNameTable(family, subfamily, version) {
+      const records = [
+        [1, family], [2, subfamily], [4, `${family} ${subfamily}`], [5, version]
+      ];
+      const strBytes = [];
+      const meta = [];
+      for (const [id, text] of records) {
+        const off = strBytes.length;
+        for (let i = 0; i < text.length; i++) {
+          const code = text.charCodeAt(i);
+          strBytes.push((code >>> 8) & 0xFF, code & 0xFF);
+        }
+        meta.push({ id, off, len: text.length * 2 });
+      }
+      const w = new BinaryWriter();
+      w.u16(0); w.u16(meta.length); w.u16(6 + meta.length * 12);
+      for (const m of meta) {
+        w.u16(3); w.u16(1); w.u16(0x0409); w.u16(m.id); w.u16(m.len); w.u16(m.off);
+      }
+      for (const b of strBytes) w.u8(b);
+      return w.toUint8();
+    }
+
+    function buildOTLayoutTable(scripts, featureTags) {
+      const w = new BinaryWriter();
+      const scriptListOff = 10;
+      const scriptListSize = 2 + scripts.length * 6 + scripts.length * 4;
+      const featureListOff = scriptListOff + scriptListSize;
+      const featureListSize = 2 + featureTags.length * 6 + featureTags.length * 6;
+      const lookupListOff = featureListOff + featureListSize;
+
+      w.u16(1); w.u16(0);
+      w.u16(scriptListOff);
+      w.u16(featureListOff);
+      w.u16(lookupListOff);
+
+      // ScriptList
+      w.u16(scripts.length);
+      let sCursor = 2 + scripts.length * 6;
+      for (const st of scripts) {
+        w.tag(st); w.u16(sCursor);
+        sCursor += 4;
+      }
+      for (let i = 0; i < scripts.length; i++) {
+        w.u16(0); w.u16(0); // empty default langSysOffset, langSysCount
+      }
+
+      // FeatureList
+      w.u16(featureTags.length);
+      let fCursor = 2 + featureTags.length * 6;
+      for (const ft of featureTags) {
+        w.tag(ft); w.u16(fCursor);
+        fCursor += 6;
+      }
+      for (let i = 0; i < featureTags.length; i++) {
+        w.u16(0); // featureParams
+        w.u16(1); // lookupIndexCount
+        w.u16(i); // lookupListIndex
+      }
+
+      // LookupList (empty stub)
+      w.u16(0);
+      return w.toUint8();
+    }
+
+    function synthesizeSampleTTF(variant) {
+      const isBloat = variant === "bloat";
+      const family = isBloat ? "BloatSans Legacy" : "FoundryPro Tabular";
+      const upm = 1000;
+      const chars = [
+        " ", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "M", "N", "O", "P", "R", "S", "T", "V", "W", "Y",
+        "a", "e", "o", "n", "r", "s", "t", ".", ","
+      ];
+      if (isBloat) {
+        // Add Greek, Cyrillic, Currency, Arrows, Math symbols to demonstrate subset bloat
+        chars.push("Ω", "Δ", "Σ", "π", "Ж", "Д", "Ф", "€", "£", "¥", "→", "←", "∑", "∞", "≈", "≠");
+      }
+
+      const glyphMap = []; // gid 0 = .notdef
+      const glyphBlobs = [encodeSimpleGlyph([makeRectContour(60, 0, 440, 700), makeRectContour(120, 60, 380, 640)])];
+      const hmtxArr = [{ adv: 500, lsb: 60 }];
+
+      const propDigitWidths = { "0": 620, "1": 360, "2": 560, "3": 570, "4": 600, "5": 560, "6": 590, "7": 520, "8": 610, "9": 590 };
+
+      for (const ch of chars) {
+        const gid = glyphBlobs.length;
+        const cp = ch.codePointAt(0);
+        glyphMap.push({ cp, gid });
+        let adv = 600;
+        if (ch === " ") adv = 280;
+        else if (ch >= "0" && ch <= "9") adv = isBloat ? propDigitWidths[ch] : 580;
+        else if (ch === "I" || ch === "." || ch === ",") adv = 260;
+        else if (ch === "M" || ch === "W") adv = 780;
+        else if (ch >= "a" && ch <= "z") adv = 510;
+
+        if (ch === " ") {
+          glyphBlobs.push(new Uint8Array(0));
+          hmtxArr.push({ adv, lsb: 0 });
+        } else if (isBloat && (ch === "Ω" || ch === "∑")) {
+          // Deliberately bloated multi-contour outline to trigger bloat radar
+          const contours = [];
+          for (let k = 0; k < 9; k++) {
+            contours.push(makeRectContour(40 + k * 55, k * 60, 82 + k * 55, 110 + k * 60));
+          }
+          glyphBlobs.push(encodeSimpleGlyph(contours));
+          hmtxArr.push({ adv: 680, lsb: 40 });
+        } else {
+          glyphBlobs.push(encodeSimpleGlyph(makeSampleGlyphContours(ch, adv)));
+          hmtxArr.push({ adv, lsb: 70 });
+        }
+      }
+
+      const numGlyphs = glyphBlobs.length;
+
+      // loca + glyf
+      const glyfW = new BinaryWriter();
+      const locaOffsets = [];
+      for (const blob of glyphBlobs) {
+        locaOffsets.push(glyfW.bytes.length);
+        for (const b of blob) glyfW.u8(b);
+        if (glyfW.bytes.length % 2 !== 0) glyfW.u8(0);
+      }
+      locaOffsets.push(glyfW.bytes.length);
+      const glyfBytes = glyfW.toUint8();
+
+      const locaW = new BinaryWriter();
+      for (const off of locaOffsets) locaW.u32(off); // format 1 (long)
+      const locaBytes = locaW.toUint8();
+
+      // head
+      const headW = new BinaryWriter();
+      headW.u32(0x00010000); headW.u32(0x00010000);
+      headW.u32(0); // checkSumAdjustment
+      headW.u32(0x5F0F3CF5); // magicNumber
+      headW.u16(0x000B); headW.u16(upm);
+      headW.u32(0); headW.u32(0); headW.u32(0); headW.u32(0);
+      headW.i16(0); headW.i16(-180); headW.i16(820); headW.i16(760);
+      headW.u16(0); headW.u16(8); headW.i16(2); headW.i16(1); headW.i16(0);
+      const headBytes = headW.toUint8();
+
+      // hhea
+      const hheaW = new BinaryWriter();
+      hheaW.u32(0x00010000); hheaW.i16(820); hheaW.i16(-180); hheaW.i16(0);
+      hheaW.u16(820); hheaW.i16(0); hheaW.i16(0); hheaW.i16(780);
+      hheaW.i16(1); hheaW.i16(0); hheaW.i16(0);
+      for (let i = 0; i < 4; i++) hheaW.i16(0);
+      hheaW.i16(0); hheaW.u16(numGlyphs);
+      const hheaBytes = hheaW.toUint8();
+
+      // maxp
+      const maxpW = new BinaryWriter();
+      maxpW.u32(0x00010000); maxpW.u16(numGlyphs);
+      for (let i = 0; i < 13; i++) maxpW.u16(0);
+      const maxpBytes = maxpW.toUint8();
+
+      // hmtx
+      const hmtxW = new BinaryWriter();
+      for (const h of hmtxArr) { hmtxW.u16(h.adv); hmtxW.i16(h.lsb); }
+      const hmtxBytes = hmtxW.toUint8();
+
+      // OS/2
+      const os2W = new BinaryWriter();
+      os2W.u16(4); // version 4
+      os2W.i16(isBloat ? 565 : 540);
+      os2W.u16(isBloat ? 400 : 500);
+      os2W.u16(5);
+      os2W.u16(isBloat ? 0x0004 : 0x0000); // fsType: Preview/Print vs Installable
+      os2W.i16(650); os2W.i16(600); os2W.i16(0); os2W.i16(140);
+      os2W.i16(650); os2W.i16(600); os2W.i16(0); os2W.i16(480);
+      os2W.i16(50); os2W.i16(260); os2W.i16(0);
+      for (let i = 0; i < 10; i++) os2W.u8(2); // panose
+      os2W.u32(isBloat ? 0x80000283 : 0x00000003); // ulUnicodeRange1
+      os2W.u32(isBloat ? 0x00000062 : 0x00000000);
+      os2W.u32(0); os2W.u32(0);
+      os2W.tag(isBloat ? "BLOT" : "FNDR");
+      os2W.u16(0x0040); os2W.u16(0x20); os2W.u16(isBloat ? 0x2260 : 0x79);
+      os2W.i16(820); os2W.i16(-180); os2W.i16(0);
+      os2W.u16(820); os2W.u16(180);
+      os2W.u32(1); os2W.u32(0);
+      os2W.i16(510); os2W.i16(720);
+      os2W.u16(0); os2W.u16(0x20); os2W.u16(1);
+      const os2Bytes = os2W.toUint8();
+
+      // cmap (Format 4, sorted segments)
+      glyphMap.sort((a, b) => a.cp - b.cp);
+      const segs = glyphMap.map(m => ({ start: m.cp, end: m.cp, delta: (m.gid - m.cp) & 0xFFFF }));
+      segs.push({ start: 0xFFFF, end: 0xFFFF, delta: 1 });
+      const segCount = segs.length;
+      const segCountX2 = segCount * 2;
+      const entrySelector = Math.floor(Math.log2(segCount));
+      const searchRange = Math.pow(2, entrySelector + 1);
+      const rangeShift = segCountX2 - searchRange;
+
+      const f4 = new BinaryWriter();
+      f4.u16(4); f4.u16(16 + segCount * 8); f4.u16(0);
+      f4.u16(segCountX2); f4.u16(searchRange); f4.u16(entrySelector); f4.u16(rangeShift);
+      for (const s of segs) f4.u16(s.end);
+      f4.u16(0);
+      for (const s of segs) f4.u16(s.start);
+      for (const s of segs) f4.u16(s.delta);
+      for (let i = 0; i < segCount; i++) f4.u16(0);
+      const f4Bytes = f4.toUint8();
+
+      const cmapW = new BinaryWriter();
+      cmapW.u16(0); cmapW.u16(1);
+      cmapW.u16(3); cmapW.u16(1); cmapW.u32(12);
+      for (const b of f4Bytes) cmapW.u8(b);
+      const cmapBytes = cmapW.toUint8();
+
+      // post
+      const postW = new BinaryWriter();
+      postW.u32(0x00030000); postW.u32(0); postW.i16(-100); postW.i16(50);
+      postW.u32(0); postW.u32(0); postW.u32(0); postW.u32(0); postW.u32(0);
+      const postBytes = postW.toUint8();
+
+      // name
+      const nameBytes = buildNameTable(family, "Regular", "Version 1.000");
+
+      // GSUB & GPOS
+      const gsubBytes = isBloat
+        ? buildOTLayoutTable(["DFLT", "latn", "cyrl", "grek"], ["liga", "salt", "titl", "hist", "ornm", "swsh", "ss14", "ss18"])
+        : buildOTLayoutTable(["DFLT", "latn"], ["tnum", "lnum", "liga", "calt", "zero", "frac", "smcp"]);
+      const gposBytes = isBloat
+        ? buildOTLayoutTable(["DFLT", "latn"], ["kern"])
+        : buildOTLayoutTable(["DFLT", "latn"], ["kern", "mark", "mkmk"]);
+
+      // kern format 0
+      const findGid = (ch) => {
+        const hit = glyphMap.find(m => m.cp === ch.codePointAt(0));
+        return hit ? hit.gid : 0;
+      };
+      const kPairs = [
+        ["A", "V", -82], ["A", "T", -76], ["A", "W", -54], ["A", "Y", -88],
+        ["T", "o", -64], ["T", "a", -60], ["T", "e", -58], ["V", "a", -68],
+        ["V", "o", -52], ["W", "a", -48], ["P", ".", -96], ["Y", "e", -72],
+        ["F", ".", -84], ["T", ".", -90], ["r", ",", -34]
+      ];
+      if (isBloat) {
+        kPairs.push(["V", ".", -80], ["W", ".", -74], ["A", "C", -22], ["O", "T", -36], ["G", "V", -18]);
+      }
+      const kernW = new BinaryWriter();
+      kernW.u16(0); kernW.u16(1);
+      kernW.u16(0); kernW.u16(14 + kPairs.length * 6); kernW.u16(0x0001);
+      kernW.u16(kPairs.length); kernW.u16(0); kernW.u16(0); kernW.u16(0);
+      for (const [l, r, v] of kPairs) {
+        kernW.u16(findGid(l)); kernW.u16(findGid(r)); kernW.i16(v);
+      }
+      const kernBytes = kernW.toUint8();
+
+      // Assemble SFNT tables sorted by tag
+      const tableList = [
+        { tag: "GPOS", data: gposBytes },
+        { tag: "GSUB", data: gsubBytes },
+        { tag: "OS/2", data: os2Bytes },
+        { tag: "cmap", data: cmapBytes },
+        { tag: "glyf", data: glyfBytes },
+        { tag: "head", data: headBytes },
+        { tag: "hhea", data: hheaBytes },
+        { tag: "hmtx", data: hmtxBytes },
+        { tag: "kern", data: kernBytes },
+        { tag: "loca", data: locaBytes },
+        { tag: "maxp", data: maxpBytes },
+        { tag: "name", data: nameBytes },
+        { tag: "post", data: postBytes }
+      ].sort((a, b) => a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0);
+
+      const nTables = tableList.length;
+      const es = Math.floor(Math.log2(nTables));
+      const sr = Math.pow(2, es) * 16;
+      const rs = nTables * 16 - sr;
+
+      let offset = 12 + nTables * 16;
+      const entries = tableList.map(t => {
+        const paddedLen = Math.ceil(t.data.length / 4) * 4;
+        const dv = new DataView(t.data.buffer, t.data.byteOffset, t.data.byteLength);
+        const cs = calcTableChecksum(dv, 0, t.data.length);
+        const entry = { tag: t.tag, offset, length: t.data.length, checksum: cs, data: t.data, paddedLen };
+        offset += paddedLen;
+        return entry;
+      });
+
+      const out = new Uint8Array(offset);
+      const ov = new DataView(out.buffer);
+      ov.setUint32(0, 0x00010000, false);
+      ov.setUint16(4, nTables, false);
+      ov.setUint16(6, sr, false);
+      ov.setUint16(8, es, false);
+      ov.setUint16(10, rs, false);
+
+      let headOffset = 0;
+      entries.forEach((e, idx) => {
+        const dir = 12 + idx * 16;
+        for (let i = 0; i < 4; i++) out[dir + i] = e.tag.charCodeAt(i);
+        ov.setUint32(dir + 4, e.checksum, false);
+        ov.setUint32(dir + 8, e.offset, false);
+        ov.setUint32(dir + 12, e.length, false);
+        out.set(e.data, e.offset);
+        if (e.tag === "head") headOffset = e.offset;
+      });
+
+      // Compute head.checkSumAdjustment
+      const totalSum = calcTableChecksum(ov, 0, out.length);
+      ov.setUint32(headOffset + 8, (0xB1B0AFBA - totalSum) >>> 0, false);
+
+      return out.buffer;
+    }
+
+    // =========================================================================
+    // Application State & Rendering
+    // =========================================================================
+    let currentParsed = null;
+    let selectedHexOffset = 0;
+    let selectedHexLen = 512;
+    let selectedBytePos = 0;
+    let activeGlyphId = 1;
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const on = btn.dataset.tab === tabName;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      document.querySelectorAll(".tab-panel").forEach(p => {
+        p.classList.toggle("active", p.id === `tab-${tabName}`);
+      });
+      if (tabName === "glyf" && currentParsed) {
+        renderGlyphCanvas(currentParsed, activeGlyphId);
+      }
+    }
+
+    function loadFontBuffer(buffer, fileName) {
+      currentParsed = parseSFNT(buffer, fileName);
+      document.getElementById("activeFileBadge").innerHTML = `Active: <strong>${escHtml(fileName)}</strong>`;
+      const banner = document.getElementById("formatBanner");
+      if (currentParsed.warning) {
+        banner.textContent = currentParsed.warning;
+        banner.classList.add("show");
+      } else {
+        banner.classList.remove("show");
+      }
+
+      renderKPIs(currentParsed);
+      renderMemBar(currentParsed);
+      renderOverview(currentParsed);
+      renderOS2(currentParsed);
+      renderCmap(currentParsed);
+      renderGlyf(currentParsed);
+      renderGSUBGPOS(currentParsed);
+      renderKern(currentParsed);
+      populateHexSelect(currentParsed);
+      renderHexDump(currentParsed, 0, selectedHexLen, "SFNT Header");
+      selectedBytePos = 0;
+      updateByteInspector(currentParsed, 0);
+    }
+
+    function renderKPIs(p) {
+      document.getElementById("kpiSize").textContent = fmtBytes(p.byteLength);
+      document.getElementById("kpiFormat").textContent = p.format;
+
+      const bad = p.tables.filter(t => !t.checksumOk).length;
+      document.getElementById("kpiTables").textContent = `${p.tables.length} tables`;
+      const csEl = document.getElementById("kpiChecksums");
+      csEl.textContent = bad === 0 ? "all checksums valid" : `${bad} checksum error(s)`;
+      csEl.className = "kpi-sub " + (bad === 0 ? "kpi-ok" : "kpi-bad");
+
+      const mapped = p.cmap ? p.cmap.bestMap.size : 0;
+      const numG = p.maxp ? p.maxp.numGlyphs : 0;
+      document.getElementById("kpiGlyphs").textContent = `${numG} / ${mapped}`;
+      document.getElementById("kpiBlocks").textContent = p.cmap ? `${p.cmap.blocks.length} Unicode block(s)` : "no cmap";
+
+      const tab = checkTabularDigits(p);
+      const tVal = document.getElementById("kpiTnum");
+      const tSub = document.getElementById("kpiTnumSub");
+      if (tab.uniform && tab.hasTnumTag) {
+        tVal.textContent = "PASS"; tVal.className = "kpi-val kpi-ok";
+        tSub.textContent = `${tab.uniqueWidths[0]}u · tnum tag`;
+      } else if (tab.uniform) {
+        tVal.textContent = "WIDTH OK"; tVal.className = "kpi-val kpi-warn";
+        tSub.textContent = `${tab.uniqueWidths[0]}u · no tnum tag`;
+      } else if (tab.uniqueWidths.length > 1) {
+        tVal.textContent = "MISSING"; tVal.className = "kpi-val kpi-bad";
+        tSub.textContent = `${tab.uniqueWidths.length} digit widths`;
+      } else {
+        tVal.textContent = "N/A"; tVal.className = "kpi-val";
+        tSub.textContent = "no digits mapped";
+      }
+
+      const fCount = (p.gsub ? p.gsub.features.length : 0) + (p.gpos ? p.gpos.features.length : 0);
+      document.getElementById("kpiFeats").textContent = `${fCount} feats`;
+      document.getElementById("kpiKernCount").textContent = p.kern ? `${p.kern.pairs.length} kern pairs` : "0 legacy kern";
+
+      document.getElementById("kpiUpm").textContent = p.head ? `${p.head.unitsPerEm}` : "—";
+      document.getElementById("kpiFamily").textContent = p.name.family || p.fileName;
+
+      // Tab counts
+      document.getElementById("cntOverview").textContent = p.tables.length;
+      document.getElementById("cntCmap").textContent = mapped;
+      document.getElementById("cntGlyf").textContent = numG;
+      document.getElementById("cntGsub").textContent = fCount;
+      document.getElementById("cntKern").textContent = p.kern ? p.kern.pairs.length : 0;
+    }
+
+    function renderMemBar(p) {
+      const bar = document.getElementById("memBar");
+      bar.innerHTML = "";
+      document.getElementById("memRangeLabel").textContent = `0x000000 — ${hex(p.byteLength)}`;
+      const sorted = [...p.tables].sort((a, b) => a.offset - b.offset);
+      const total = Math.max(p.byteLength, 1);
+
+      for (const t of sorted) {
+        const pct = Math.max((t.length / total) * 100, 1.5);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mem-seg";
+        btn.style.flex = `${pct} 0 0`;
+        btn.style.background = t.color || "#64748b";
+        btn.title = `${t.tag}: ${hex(t.offset)} (${fmtBytes(t.length)})`;
+        btn.setAttribute("aria-label", `Inspect ${t.tag} table at offset ${hex(t.offset)}, ${fmtBytes(t.length)}`);
+        if (pct > 5) btn.textContent = t.tag.trim();
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".mem-seg").forEach(s => s.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById("memHint").textContent = `${t.tag} · ${hex(t.offset)} – ${hex(t.offset + t.length)} · ${fmtBytes(t.length)} (${((t.length / total) * 100).toFixed(1)}%)`;
+          jumpToHexTable(t.tag);
+          switchTab("hex");
+        });
+        bar.appendChild(btn);
+      }
+    }
+
+    function renderOverview(p) {
+      const fl = document.getElementById("findingsList");
+      fl.innerHTML = p.findings.map(f => `
+        <div class="finding ${f.level}">
+          <div class="finding-top"><span>${escHtml(f.code)}</span></div>
+          <div class="finding-title">${escHtml(f.title)}</div>
+          <div class="finding-desc">${escHtml(f.desc)}</div>
+        </div>
+      `).join("");
+      document.getElementById("auditSummary").textContent = `${p.findings.length} automated checks executed`;
+      renderDirectoryTable(p);
+    }
+
+    function renderDirectoryTable(p) {
+      const q = document.getElementById("tableSearch").value.trim().toLowerCase();
+      const sortBy = document.getElementById("tableSort").value;
+      let rows = p.tables.filter(t => !q || t.tag.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q));
+      rows = rows.sort((a, b) => {
+        if (sortBy === "length") return b.length - a.length;
+        if (sortBy === "tag") return a.tag.localeCompare(b.tag);
+        return a.offset - b.offset;
+      });
+      const tbody = document.getElementById("directoryBody");
+      tbody.innerHTML = rows.map(t => {
+        const pct = ((t.length / Math.max(p.byteLength, 1)) * 100).toFixed(1);
+        const csBadge = t.checksumOk
+          ? `<span class="badge badge-ok">OK ${hex(t.checksum, 8)}</span>`
+          : `<span class="badge badge-bad">BAD ${hex(t.checksum, 8)}</span>`;
+        return `
+          <tr class="clickable" data-tag="${escHtml(t.tag)}">
+            <td><strong class="mono-amber">${escHtml(t.tag)}</strong></td>
+            <td class="mono-dim">${escHtml(t.desc || t.cat || "table")}</td>
+            <td class="mono-cyan">${hex(t.offset)}</td>
+            <td class="mono-dim">${t.offset.toLocaleString()}</td>
+            <td>${t.length.toLocaleString()} B</td>
+            <td>${pct}%</td>
+            <td>${csBadge}</td>
+            <td><button type="button" class="btn btn-sm" data-inspect="${escHtml(t.tag)}">Hex</button></td>
+          </tr>
+        `;
+      }).join("");
+      tbody.querySelectorAll("[data-inspect]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          jumpToHexTable(btn.dataset.inspect);
+          switchTab("hex");
+        });
+      });
+      tbody.querySelectorAll("tr.clickable").forEach(tr => {
+        tr.addEventListener("click", () => {
+          jumpToHexTable(tr.dataset.tag);
+          switchTab("hex");
+        });
+      });
+    }
+
+    function renderOS2(p) {
+      const grid = document.getElementById("os2KvGrid");
+      const fsEl = document.getElementById("os2FsDetails");
+      const chips = document.getElementById("os2UnicodeChips");
+
+      if (!p.os2) {
+        document.getElementById("os2OffsetChip").textContent = "not present";
+        document.getElementById("os2VersionMeta").textContent = "No OS/2 table in font";
+        grid.innerHTML = `<div class="kv-item"><div class="kv-k">Status</div><div class="kv-v mono-bad">Missing OS/2</div></div>`;
+        fsEl.innerHTML = "";
+        chips.innerHTML = "";
+        return;
+      }
+
+      const o = p.os2;
+      document.getElementById("os2OffsetChip").textContent = hex(o.offset);
+      document.getElementById("os2VersionMeta").textContent = `Version ${o.version} · Vendor "${o.achVendID}"`;
+      document.getElementById("os2FsHex").textContent = hex(o.fsType, 4);
+
+      const items = [
+        ["Weight Class", `${o.usWeightClass} (${WEIGHT_NAMES[o.usWeightClass] || "Custom"})`],
+        ["Width Class", `${o.usWidthClass} / 9`],
+        ["Avg Char Width", `${o.xAvgCharWidth} FUnits`],
+        ["Typo Ascender", `${o.sTypoAscender}`],
+        ["Typo Descender", `${o.sTypoDescender}`],
+        ["Typo LineGap", `${o.sTypoLineGap}`],
+        ["Win Ascent", `${o.usWinAscent}`],
+        ["Win Descent", `${o.usWinDescent}`],
+        ["x-Height", o.sxHeight !== null ? `${o.sxHeight}` : "N/A (v<2)"],
+        ["Cap Height", o.sCapHeight !== null ? `${o.sCapHeight}` : "N/A (v<2)"],
+        ["First / Last Char", `${hex(o.usFirstCharIndex, 4)} – ${hex(o.usLastCharIndex, 4)}`],
+        ["fsSelection", hex(o.fsSelection, 4)]
+      ];
+      grid.innerHTML = items.map(([k, v]) => `
+        <div class="kv-item">
+          <div class="kv-k">${escHtml(k)}</div>
+          <div class="kv-v">${escHtml(v)}</div>
+        </div>
+      `).join("");
+
+      const fs = o.fsType;
+      const flags = [
+        [(fs & 0x000F) === 0, "ok", "Installable Embedding (0x0000) — unrestricted web & desktop embedding"],
+        [!!(fs & 0x0002), "bad", "Restricted License Embedding (bit 1)"],
+        [!!(fs & 0x0004), "warn", "Preview & Print Embedding (bit 2)"],
+        [!!(fs & 0x0008), "cyan", "Editable Embedding (bit 3)"],
+        [!!(fs & 0x0100), "warn", "No Subsetting Allowed (bit 8)"],
+        [!!(fs & 0x0200), "warn", "Bitmap Embedding Only (bit 9)"]
+      ].filter(f => f[0]);
+
+      fsEl.innerHTML = flags.map(([, lvl, desc]) => `
+        <div class="finding ${lvl}" style="margin-bottom:8px;">
+          <div class="finding-desc" style="color:var(--ink);">${escHtml(desc)}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("os2RangeCount").textContent = `${o.activeRanges.length} range bit(s) set`;
+      chips.innerHTML = OS2_UNICODE_RANGES.slice(0, 48).map(name => {
+        const on = o.activeRanges.includes(name);
+        return `<span class="chip ${on ? "on" : ""}">${escHtml(name)}</span>`;
+      }).join("");
+    }
+
+    function renderCmap(p) {
+      const bars = document.getElementById("cmapBlockBars");
+      const subBody = document.getElementById("cmapSubtablesBody");
+      const sample = document.getElementById("cmapSampleGrid");
+
+      if (!p.cmap) {
+        document.getElementById("cmapOffsetChip").textContent = "not present";
+        document.getElementById("cmapTotalMeta").textContent = "0 codepoints";
+        bars.innerHTML = `<div class="mono-dim">No cmap table detected.</div>`;
+        subBody.innerHTML = "";
+        sample.innerHTML = "";
+        return;
+      }
+
+      document.getElementById("cmapOffsetChip").textContent = hex(p.cmap.offset);
+      document.getElementById("cmapTotalMeta").textContent = `${p.cmap.bestMap.size} mapped codepoints`;
+
+      const maxCount = Math.max(...p.cmap.blocks.map(b => b.count), 1);
+      bars.innerHTML = p.cmap.blocks.map(b => `
+        <div class="bar-row">
+          <div class="bar-label" title="${escHtml(b.name)}">${escHtml(b.name)}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${(b.count / maxCount) * 100}%"></div></div>
+          <div class="bar-val">${b.count}</div>
+        </div>
+      `).join("");
+
+      subBody.innerHTML = p.cmap.subtables.map(s => `
+        <tr>
+          <td>${escHtml(s.platform)}</td>
+          <td class="mono-dim">${s.encodingID}</td>
+          <td class="mono-cyan">${hex(s.offset)}</td>
+          <td><span class="badge badge-cyan">Format ${s.format}</span></td>
+          <td>${s.length} B</td>
+          <td>${s.count.toLocaleString()}</td>
+        </tr>
+      `).join("");
+
+      const entries = [...p.cmap.bestMap.entries()].sort((a, b) => a[0] - b[0]).slice(0, 96);
+      sample.innerHTML = entries.map(([cp, gid]) => `
+        <button type="button" class="cmap-cell" data-gid="${gid}" title="U+${cp.toString(16).toUpperCase().padStart(4, "0")} → GID ${gid}">
+          <div class="cmap-char">${escHtml(safeChar(cp))}</div>
+          <div class="cmap-cp">U+${cp.toString(16).toUpperCase().padStart(4, "0")}</div>
+        </button>
+      `).join("");
+      sample.querySelectorAll(".cmap-cell").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeGlyphId = Number(btn.dataset.gid);
+          document.getElementById("glyphIdSelect").value = String(activeGlyphId);
+          switchTab("glyf");
+        });
+      });
+
+      runCodepointLookup();
+    }
+
+    function runCodepointLookup() {
+      const el = document.getElementById("cpResult");
+      if (!currentParsed || !currentParsed.cmap) {
+        el.innerHTML = `<div class="kv-item"><div class="kv-k">Status</div><div class="kv-v mono-dim">No cmap</div></div>`;
+        return;
+      }
+      const raw = document.getElementById("cpInput").value.trim();
+      let cp = null;
+      if (/^U\+[0-9a-fA-F]{1,6}$/i.test(raw)) cp = parseInt(raw.slice(2), 16);
+      else if (/^0x[0-9a-fA-F]{1,6}$/i.test(raw)) cp = parseInt(raw.slice(2), 16);
+      else if (raw.length > 0) cp = raw.codePointAt(0);
+      if (cp === null || isNaN(cp)) {
+        el.innerHTML = `<div class="kv-item"><div class="kv-k">Error</div><div class="kv-v mono-bad">Invalid input</div></div>`;
+        return;
+      }
+      const gid = currentParsed.cmap.bestMap.get(cp);
+      const hm = (gid !== undefined && currentParsed.hmtx) ? currentParsed.hmtx[gid] : null;
+      const gObj = gid !== undefined ? currentParsed.glyphById[gid] : null;
+      el.innerHTML = `
+        <div class="kv-item"><div class="kv-k">Codepoint</div><div class="kv-v mono-cyan">U+${cp.toString(16).toUpperCase().padStart(4, "0")} (${escHtml(safeChar(cp))})</div></div>
+        <div class="kv-item"><div class="kv-k">Block</div><div class="kv-v">${escHtml(getUnicodeBlock(cp))}</div></div>
+        <div class="kv-item"><div class="kv-k">Glyph ID</div><div class="kv-v ${gid !== undefined ? "mono-ok" : "mono-bad"}">${gid !== undefined ? gid : "Unmapped"}</div></div>
+        <div class="kv-item"><div class="kv-k">Advance Width</div><div class="kv-v">${hm ? `${hm.advanceWidth} FUnits` : "—"}</div></div>
+        <div class="kv-item"><div class="kv-k">Byte Size</div><div class="kv-v">${gObj ? `${gObj.length} B` : "—"}</div></div>
+      `;
+    }
+
+    function renderGlyf(p) {
+      const tab = checkTabularDigits(p);
+      const digitGrid = document.getElementById("digitGrid");
+      const verdict = document.getElementById("tabularVerdict");
+
+      if (tab.digits.length === 0) {
+        digitGrid.innerHTML = `<div class="mono-dim">No digit mappings found.</div>`;
+        verdict.textContent = "—";
+      } else {
+        verdict.innerHTML = tab.uniform
+          ? `<span class="badge badge-ok">UNIFORM ${tab.uniqueWidths[0]}u</span>`
+          : `<span class="badge badge-bad">${tab.uniqueWidths.length} DISTINCT WIDTHS</span>`;
+        const freq = {};
+        for (const d of tab.digits) {
+          if (d.width !== null) freq[d.width] = (freq[d.width] || 0) + 1;
+        }
+        const modeW = Object.entries(freq).sort((a, b) => b[1] - a[1])[0]?.[0];
+        digitGrid.innerHTML = tab.digits.map(d => {
+          const isMatch = tab.uniform || String(d.width) === modeW;
+          return `
+            <button type="button" class="digit-cell ${isMatch ? "match" : "mismatch"}" data-gid="${d.gid ?? 0}">
+              <div class="digit-char">${d.char}</div>
+              <div class="digit-meta">${d.width !== null ? `${d.width}u` : "miss"} · g${d.gid ?? "?"}</div>
+            </button>
+          `;
+        }).join("");
+        digitGrid.querySelectorAll(".digit-cell").forEach(btn => {
+          btn.addEventListener("click", () => {
+            activeGlyphId = Number(btn.dataset.gid);
+            document.getElementById("glyphIdSelect").value = String(activeGlyphId);
+            renderGlyphCanvas(p, activeGlyphId);
+          });
+        });
+      }
+
+      // Heaviest glyphs
+      const heavy = [...p.glyphs].sort((a, b) => b.length - a.length).slice(0, 8);
+      const maxLen = Math.max(...heavy.map(g => g.length), 1);
+      document.getElementById("glyfStatsMeta").textContent = `${p.glyphs.length} glyphs decoded`;
+      document.getElementById("heavyGlyphBars").innerHTML = heavy.length
+        ? heavy.map(g => {
+          const label = `GID ${g.gid}${g.cp !== null ? ` '${safeChar(g.cp)}'` : ""}`;
+          return `
+            <div class="bar-row">
+              <div class="bar-label">${escHtml(label)}</div>
+              <div class="bar-track"><div class="bar-fill" style="width:${(g.length / maxLen) * 100}%"></div></div>
+              <div class="bar-val">${g.length} B</div>
+            </div>
+          `;
+        }).join("")
+        : `<div class="mono-dim">No TrueType glyf table (CFF/OTF uses CharStrings).</div>`;
+
+      // Glyph selector dropdown
+      const sel = document.getElementById("glyphIdSelect");
+      const opts = p.glyphs.slice(0, 200);
+      sel.innerHTML = opts.map(g => `<option value="${g.gid}">GID ${g.gid}${g.cp !== null ? ` ('${safeChar(g.cp)}')` : ""}</option>`).join("");
+      if (p.glyphs.length > 0) {
+        const firstVisible = p.glyphs.find(g => g.cp === 0x30) || p.glyphs.find(g => g.length > 0) || p.glyphs[0];
+        activeGlyphId = firstVisible.gid;
+        sel.value = String(activeGlyphId);
+      }
+      renderGlyphCanvas(p, activeGlyphId);
+
+      // Slice table
+      const slice = p.glyphs.slice(0, 120);
+      document.getElementById("glyphSliceMeta").textContent = `Showing ${slice.length} of ${p.glyphs.length} glyph(s)`;
+      const tbody = document.getElementById("glyphTableBody");
+      tbody.innerHTML = slice.map(g => `
+        <tr class="clickable" data-gid="${g.gid}">
+          <td class="mono-amber">${g.gid}</td>
+          <td>${g.cp !== null ? escHtml(safeChar(g.cp)) : '<span class="mono-dim">—</span>'}</td>
+          <td class="mono-cyan">${hex(g.offset)}</td>
+          <td>${g.length} B</td>
+          <td>${g.numberOfContours < 0 ? '<span class="badge badge-violet">comp</span>' : g.numberOfContours}</td>
+          <td>${g.advanceWidth}</td>
+          <td class="mono-dim">${g.lsb}</td>
+          <td class="mono-dim">[${g.xMin},${g.yMin},${g.xMax},${g.yMax}]</td>
+        </tr>
+      `).join("");
+      tbody.querySelectorAll("tr.clickable").forEach(tr => {
+        tr.addEventListener("click", () => {
+          activeGlyphId = Number(tr.dataset.gid);
+          sel.value = String(activeGlyphId);
+          renderGlyphCanvas(p, activeGlyphId);
+        });
+      });
+    }
+
+    function renderGSUBGPOS(p) {
+      const gsubTags = new Set((p.gsub?.features || []).map(f => f.tag));
+      const gposTags = new Set((p.gpos?.features || []).map(f => f.tag));
+      const hasKernTable = !!p.kern;
+
+      document.getElementById("essentialFeatChips").innerHTML = ESSENTIAL_FEATURES.map(ef => {
+        const present = ef.tag === "kern"
+          ? (gposTags.has("kern") || hasKernTable)
+          : (gsubTags.has(ef.tag) || gposTags.has(ef.tag));
+        return `<span class="chip ${present ? "feat-on" : "feat-miss"}">${present ? "✓" : "✕"} ${ef.tag} · ${escHtml(ef.label)}</span>`;
+      }).join("");
+
+      const fill = (table, offId, metaId, bodyId) => {
+        const offEl = document.getElementById(offId);
+        const metaEl = document.getElementById(metaId);
+        const body = document.getElementById(bodyId);
+        if (!table) {
+          offEl.textContent = "not present";
+          metaEl.textContent = "—";
+          body.innerHTML = `<tr><td colspan="4" class="mono-dim">Table absent</td></tr>`;
+          return;
+        }
+        offEl.textContent = hex(table.offset);
+        metaEl.textContent = `v${table.version} · ${table.features.length} feature(s) · ${table.lookupCount} lookup(s)`;
+        body.innerHTML = table.features.map(f => `
+          <tr>
+            <td><strong class="${OBSCURE_TAGS.has(f.tag) ? "mono-amber" : "mono-violet"}">${escHtml(f.tag)}</strong></td>
+            <td class="mono-dim">${escHtml(f.desc)}</td>
+            <td>${f.lookupCount}</td>
+            <td class="mono-cyan">${hex(f.offset)}</td>
+          </tr>
+        `).join("") || `<tr><td colspan="4" class="mono-dim">No features</td></tr>`;
+      };
+
+      fill(p.gsub, "gsubOffsetChip", "gsubHeaderMeta", "gsubBody");
+      fill(p.gpos, "gposOffsetChip", "gposHeaderMeta", "gposBody");
+
+      const allScripts = [...new Set([...(p.gsub?.scripts || []), ...(p.gpos?.scripts || [])])];
+      document.getElementById("scriptTagChips").innerHTML = allScripts.length
+        ? allScripts.map(s => `<span class="chip on">${escHtml(s)}</span>`).join("")
+        : `<span class="chip">None declared</span>`;
+    }
+
+    function renderKern(p) {
+      const offEl = document.getElementById("kernOffsetChip");
+      const metaEl = document.getElementById("kernMeta");
+      const body = document.getElementById("kernBody");
+      const q = document.getElementById("kernSearch").value.trim().toLowerCase();
+
+      if (!p.kern) {
+        offEl.textContent = "not present";
+        metaEl.textContent = p.gpos?.features.some(f => f.tag === "kern") ? "Kerning lives in GPOS" : "No kern table";
+        body.innerHTML = `<tr><td colspan="5" class="mono-dim">No legacy kern format-0 table found in this binary.</td></tr>`;
+        return;
+      }
+
+      offEl.textContent = hex(p.kern.offset);
+      const filtered = p.kern.pairs.filter(pr =>
+        !q || `${pr.leftChar}${pr.rightChar}`.toLowerCase().includes(q) || `g${pr.left}`.includes(q) || `g${pr.right}`.includes(q)
+      );
+      metaEl.textContent = `${filtered.length} / ${p.kern.pairs.length} pairs`;
+
+      const maxAbs = Math.max(...p.kern.pairs.map(x => Math.abs(x.value)), 1);
+      body.innerHTML = filtered.slice(0, 300).map(pr => {
+        const w = Math.min(100, (Math.abs(pr.value) / maxAbs) * 100);
+        const col = pr.value < 0 ? "var(--cyan)" : "var(--amber)";
+        return `
+          <tr>
+            <td><strong>${escHtml(pr.leftChar)} ${escHtml(pr.rightChar)}</strong></td>
+            <td class="mono-dim">g${pr.left}</td>
+            <td class="mono-dim">g${pr.right}</td>
+            <td class="${pr.value < 0 ? "mono-cyan" : "mono-amber"}">${pr.value > 0 ? "+" : ""}${pr.value}</td>
+            <td style="width:140px;"><div class="bar-track"><div class="bar-fill" style="width:${w}%;background:${col};"></div></div></td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="5" class="mono-dim">No matching pairs.</td></tr>`;
+    }
+
+    function populateHexSelect(p) {
+      const sel = document.getElementById("hexTableSelect");
+      const opts = [`<option value="__header__">SFNT Header (0x000000)</option>`];
+      for (const t of [...p.tables].sort((a, b) => a.offset - b.offset)) {
+        opts.push(`<option value="${escHtml(t.tag)}">${escHtml(t.tag)} (${hex(t.offset)} · ${fmtBytes(t.length)})</option>`);
+      }
+      sel.innerHTML = opts.join("");
+    }
+
+    function jumpToHexTable(tag) {
+      if (!currentParsed) return;
+      const sel = document.getElementById("hexTableSelect");
+      sel.value = tag;
+      if (tag === "__header__") {
+        renderHexDump(currentParsed, 0, selectedHexLen, "SFNT Header");
+      } else {
+        const t = currentParsed.tableMap[tag];
+        if (t) renderHexDump(currentParsed, t.offset, Math.min(selectedHexLen, Math.max(256, t.length)), `${t.tag} table`);
+      }
+    }
+
+    function renderHexDump(p, startOffset, len, label) {
+      const clampedStart = Math.max(0, Math.min(startOffset, Math.max(0, p.byteLength - 1)));
+      const end = Math.min(p.byteLength, clampedStart + len);
+      selectedHexOffset = clampedStart;
+      document.getElementById("hexOffsetInput").value = hex(clampedStart);
+      if (label) document.getElementById("hexActiveChip").textContent = label;
+
+      const rows = [];
+      for (let off = clampedStart; off < end; off += 16) {
+        let bytesHtml = "";
+        let ascii = "";
+        for (let i = 0; i < 16; i++) {
+          const pos = off + i;
+          if (pos < end) {
+            const b = p.view.getUint8(pos);
+            const cls = `hb${b === 0 ? " zero" : ""}${pos === selectedBytePos ? " selected" : ""}`;
+            bytesHtml += `<span class="${cls}" data-pos="${pos}">${b.toString(16).toUpperCase().padStart(2, "0")}</span>`;
+            ascii += (b >= 32 && b <= 126) ? escHtml(String.fromCharCode(b)) : ".";
+          } else {
+            bytesHtml += `<span class="hb zero">  </span>`;
+            ascii += " ";
+          }
+        }
+        rows.push(`<div class="hex-row"><span class="hex-off">${hex(off)}</span><div class="hex-bytes">${bytesHtml}</div><span class="hex-ascii">${ascii}</span></div>`);
+      }
+
+      const dump = document.getElementById("hexDump");
+      dump.innerHTML = rows.join("");
+      dump.querySelectorAll(".hb[data-pos]").forEach(el => {
+        el.addEventListener("click", () => {
+          dump.querySelectorAll(".hb.selected").forEach(x => x.classList.remove("selected"));
+          el.classList.add("selected");
+          selectedBytePos = Number(el.dataset.pos);
+          updateByteInspector(p, selectedBytePos);
+        });
+      });
+    }
+
+    function updateByteInspector(p, pos) {
+      const box = document.getElementById("byteInspector");
+      if (pos < 0 || pos >= p.byteLength) { box.innerHTML = ""; return; }
+      const v = p.view;
+      const u8 = v.getUint8(pos);
+      const i8 = v.getInt8(pos);
+      const u16 = pos + 2 <= p.byteLength ? v.getUint16(pos, false) : null;
+      const i16 = pos + 2 <= p.byteLength ? v.getInt16(pos, false) : null;
+      const u32 = pos + 4 <= p.byteLength ? v.getUint32(pos, false) : null;
+      const tag = pos + 4 <= p.byteLength ? readTag(v, pos) : "—";
+      box.innerHTML = [
+        ["Offset", `${hex(pos)} (${pos})`],
+        ["uint8 / int8", `${u8} / ${i8}`],
+        ["uint16 BE", u16 !== null ? `${u16} (${hex(u16, 4)})` : "—"],
+        ["int16 BE", i16 !== null ? `${i16}` : "—"],
+        ["uint32 BE", u32 !== null ? `${hex(u32, 8)}` : "—"],
+        ["4-Byte Tag", tag]
+      ].map(([k, val]) => `<div class="kv-item"><div class="kv-k">${k}</div><div class="kv-v">${escHtml(val)}</div></div>`).join("");
+    }
+
+    // =========================================================================
+    // Export Helpers
+    // =========================================================================
+    function buildReportData(p) {
+      const tab = checkTabularDigits(p);
+      return {
+        tool: "SFNT Font Table X-Ray",
+        fileName: p.fileName,
+        format: p.format,
+        byteLength: p.byteLength,
+        unitsPerEm: p.head?.unitsPerEm || null,
+        family: p.name.family || null,
+        numTables: p.tables.length,
+        tabularFigures: {
+          uniformWidths: tab.uniform,
+          hasGsubTnum: tab.hasTnumTag,
+          digitWidths: tab.digits
+        },
+        tables: p.tables.map(t => ({
+          tag: t.tag, offset: t.offset, offsetHex: hex(t.offset), length: t.length, checksumOk: t.checksumOk
+        })),
+        cmapBlocks: p.cmap?.blocks || [],
+        gsubFeatures: p.gsub?.features.map(f => f.tag) || [],
+        gposFeatures: p.gpos?.features.map(f => f.tag) || [],
+        kernPairsCount: p.kern?.pairs.length || 0,
+        findings: p.findings
+      };
+    }
+
+    // =========================================================================
+    // Event Wiring & Boot
+    // =========================================================================
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    document.getElementById("chooseFileBtn").addEventListener("click", () => fileInput.click());
+
+    fileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      loadFontBuffer(buf, file.name);
+      showToast(`Parsed ${file.name} (${fmtBytes(buf.byteLength)})`);
+    });
+
+    ["dragenter", "dragover"].forEach(ev => {
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("drag-over");
+      });
+    });
+    ["dragleave", "drop"].forEach(ev => {
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("drag-over");
+      });
+    });
+    dropzone.addEventListener("drop", async (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      loadFontBuffer(buf, file.name);
+      showToast(`Dissected ${file.name} (${fmtBytes(buf.byteLength)})`);
+    });
+
+    document.getElementById("loadCleanBtn").addEventListener("click", () => {
+      loadFontBuffer(synthesizeSampleTTF("clean"), "FoundryPro-Tabular.ttf");
+      showToast("Loaded real binary: FoundryPro-Tabular.ttf");
+    });
+    document.getElementById("loadBloatBtn").addEventListener("click", () => {
+      loadFontBuffer(synthesizeSampleTTF("bloat"), "BloatSans-Legacy.ttf");
+      showToast("Loaded real binary: BloatSans-Legacy.ttf");
+    });
+
+    document.getElementById("tableSearch").addEventListener("input", () => currentParsed && renderDirectoryTable(currentParsed));
+    document.getElementById("tableSort").addEventListener("change", () => currentParsed && renderDirectoryTable(currentParsed));
+    document.getElementById("cpLookupBtn").addEventListener("click", runCodepointLookup);
+    document.getElementById("cpInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runCodepointLookup(); });
+    document.getElementById("glyphIdSelect").addEventListener("change", (e) => {
+      activeGlyphId = Number(e.target.value);
+      if (currentParsed) renderGlyphCanvas(currentParsed, activeGlyphId);
+    });
+    document.getElementById("kernSearch").addEventListener("input", () => currentParsed && renderKern(currentParsed));
+
+    document.getElementById("hexTableSelect").addEventListener("change", (e) => jumpToHexTable(e.target.value));
+    document.getElementById("hexLengthSelect").addEventListener("change", (e) => {
+      selectedHexLen = Number(e.target.value);
+      if (currentParsed) renderHexDump(currentParsed, selectedHexOffset, selectedHexLen);
+    });
+    document.getElementById("hexGoBtn").addEventListener("click", () => {
+      if (!currentParsed) return;
+      const raw = document.getElementById("hexOffsetInput").value.trim();
+      const off = /^0x/i.test(raw) ? parseInt(raw, 16) : parseInt(raw, 10);
+      if (!isNaN(off)) renderHexDump(currentParsed, off, selectedHexLen, `Offset ${hex(off)}`);
+    });
+
+    document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      if (!currentParsed) return;
+      const blob = new Blob([JSON.stringify(buildReportData(currentParsed), null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${currentParsed.fileName.replace(/\.[^.]+$/, "")}-sfnt-xray.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Exported SFNT JSON report");
+    });
+
+    document.getElementById("copyMdBtn").addEventListener("click", async () => {
+      if (!currentParsed) return;
+      const d = buildReportData(currentParsed);
+      const md = [
+        `# SFNT X-Ray: ${d.fileName}`,
+        `- Format: ${d.format} (${fmtBytes(d.byteLength)})`,
+        `- Tables: ${d.numTables} | UPM: ${d.unitsPerEm ?? "N/A"}`,
+        `- Tabular Figures: ${d.tabularFigures.uniformWidths ? "UNIFORM" : "PROPORTIONAL"} | GSUB tnum: ${d.tabularFigures.hasGsubTnum ? "YES" : "NO"}`,
+        `- GSUB: ${d.gsubFeatures.join(", ") || "none"}`,
+        `- kern pairs: ${d.kernPairsCount}`,
+        "",
+        "## Findings",
+        ...d.findings.map(f => `- **[${f.code}]** ${f.title}: ${f.desc}`)
+      ].join("\n");
+      try {
+        await navigator.clipboard.writeText(md);
+        showToast("Copied Markdown audit report");
+      } catch {
+        showToast("Clipboard unavailable — use Export JSON");
+      }
+    });
+
+    document.getElementById("copySolBtn").addEventListener("click", async () => {
+      const addr = "GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK";
+      try {
+        await navigator.clipboard.writeText(addr);
+        showToast("Copied Solana tip address");
+      } catch {
+        showToast(addr);
+      }
+    });
+
+    // Boot immediately with real synthesized binary TTF (BloatSans-Legacy highlights diagnostics right away!)
+    loadFontBuffer(synthesizeSampleTTF("bloat"), "BloatSans-Legacy.ttf");
+  })();
+  </script>
+</body>
+</html>
