@@ -4,18 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SFNT Font Table X-Ray — Binary .ttf/.otf Dissector &amp; Byte Offset Inspector</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0b0a'/%3E%3Crect x='4' y='4' width='56' height='56' rx='11' fill='none' stroke='%23c9a96e' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23e4c78d'/%3E%3C/svg%3E" />
   <meta name="description" content="Drop any .ttf or .otf font file to dissect OS/2, cmap, glyf, GSUB, GPOS, and kern tables with exact byte offsets using client-side binary DataView parsing. Instantly spot bloated glyph subsets, missing tabular figures, and unused OpenType features.">
   <meta name="keywords" content="SFNT parser, TTF inspector, OTF table viewer, WOFF2, OpenType GSUB, cmap format 4, glyf contour viewer, tabular figures tnum, font byte offset, DataView">
   <meta name="author" content="Neal Frazier Tech (@1nc0gn30)">
   <meta name="robots" content="index, follow">
-  <link rel="canonical" href="https://sfnt-xray.pages.dev/">
+  <link rel="canonical" href="https://1nc0gn30.github.io/woff2-table-xray/" />
 
   <!-- OpenGraph -->
   <meta property="og:title" content="SFNT Font Table X-Ray — Binary .ttf/.otf Dissector">
   <meta property="og:description" content="Client-side binary DataView dissector for OS/2, cmap, glyf, GSUB, GPOS, and kern tables. Spot bloated subsets, missing tabular figures, and unused OpenType features.">
-  <meta property="og:url" content="https://sfnt-xray.pages.dev/">
+  <meta property="og:url" content="https://1nc0gn30.github.io/woff2-table-xray/" />
   <meta property="og:type" content="website">
-  <meta property="og:image" content="https://sfnt-xray.pages.dev/og-preview.png">
+  <meta property="og:image" content="https://1nc0gn30.github.io/woff2-table-xray/og-image.png" />
   <meta property="og:site_name" content="SFNT Font Table X-Ray">
 
   <!-- Twitter Card -->
@@ -24,12 +25,14 @@
   <meta name="twitter:creator" content="@1nc0gn30">
   <meta name="twitter:title" content="SFNT Font Table X-Ray — Binary .ttf/.otf Dissector">
   <meta name="twitter:description" content="Drop any .ttf/.otf file to dissect OS/2, cmap, glyf, GSUB, and kern tables with exact byte offsets.">
-  <meta name="twitter:image" content="https://sfnt-xray.pages.dev/og-preview.png">
+  <meta name="twitter:image" content="https://1nc0gn30.github.io/woff2-table-xray/og-image.png" />
 
   <!-- Google Fonts: Syne, Space Grotesk, JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" /></noscript>
 
   <!-- Schema.org JSON-LD @graph -->
   <script type="application/ld+json">
@@ -39,7 +42,7 @@
       {
         "@type": "WebApplication",
         "name": "SFNT Font Table X-Ray",
-        "url": "https://sfnt-xray.pages.dev/",
+        "url": "https://1nc0gn30.github.io/woff2-table-xray/",
         "description": "Client-side binary DataView dissector for TrueType (.ttf) and OpenType (.otf) SFNT font files. Inspect OS/2, cmap, glyf, GSUB, GPOS, and kern tables with exact byte offsets, glyph wireframes, tabular figure checks, and hex dumps.",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Any (Web Browser)",

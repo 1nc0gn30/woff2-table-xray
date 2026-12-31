@@ -1,0 +1,13 @@
+# SFNT Font Table X-Ray (#012 — 100 Websites in 30 Days)
+
+> Drop any .ttf/.otf file to dissect OS/2, cmap, glyf, GSUB, and kern tables with exact byte offsets
+
+- **Live URL**: https://1nc0gn30.github.io/woff2-table-xray/
+- **Source Repository**: https://github.com/1nc0gn30/woff2-table-xray
+- **Category**: Hyper-Focused Tool
+- **Architecture**: TypeScript + Binary DataView
+- **How It Works**: Instantly spot bloated glyph subsets, missing tabular figures, and unused OpenType features.
+- **Access**: 100% free, client-side, zero paywalls, zero logins.
+- **Full 3D Museum Showcase**: https://1nc0gn30.github.io/autopilot-100-museum/
+- **100-Site Live Roadmap**: https://www.nealfrazier.tech/autopilot-100/
+- **Creator**: Neal Frazier Tech (@1nc0gn30) · NullAI Platform (https://nullai.tech)
